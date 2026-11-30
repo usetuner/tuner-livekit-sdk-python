@@ -21,7 +21,9 @@ from livekit.agents.voice import audio_recognition as ar
 import tuner.plugin as plugin_module
 from tuner.plugin import TunerPlugin
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "kb_retrieval_two_turn.json").read_text())
+FIXTURE = json.loads(
+    (Path(__file__).parent / "fixtures" / "kb_retrieval_two_turn.json").read_text()
+)
 TURNS = ["What is your refund window?", "How long does express shipping take?"]
 # Same KB results as in the fixture.
 KB = {
@@ -33,7 +35,10 @@ KB = {
 
 def end_of_turn_info(text: str, now: float):
     timing = dict(
-        started_speaking_at=now - 0.2, stopped_speaking_at=now, transcription_delay=0.1, end_of_turn_delay=0.2
+        started_speaking_at=now - 0.2,
+        stopped_speaking_at=now,
+        transcription_delay=0.1,
+        end_of_turn_delay=0.2,
     )
     base = dict(skip_reply=False, new_transcript=text, transcript_confidence=1.0)
     fields = {f.name for f in dataclasses.fields(ar._EndOfTurnInfo)}
@@ -44,16 +49,27 @@ def end_of_turn_info(text: str, now: float):
 
 class FakeStream(llm.LLMStream):
     def __init__(self, fake: "FakeLLM", *, chat_ctx, tools, conn_options):
-        super().__init__(fake, chat_ctx=chat_ctx, tools=tools, conn_options=conn_options)
+        super().__init__(
+            fake, chat_ctx=chat_ctx, tools=tools, conn_options=conn_options
+        )
         self._fake = fake
 
     async def _run(self) -> None:
         self._fake.calls.append(
-            [(i.role, i.text_content) for i in self._chat_ctx.items if i.type == "message"]
+            [
+                (i.role, i.text_content)
+                for i in self._chat_ctx.items
+                if i.type == "message"
+            ]
         )
         await asyncio.sleep(0.02)
         self._event_ch.send_nowait(
-            llm.ChatChunk(id="c", delta=llm.ChoiceDelta(role="assistant", content=f"Answer {len(self._fake.calls)}"))
+            llm.ChatChunk(
+                id="c",
+                delta=llm.ChoiceDelta(
+                    role="assistant", content=f"Answer {len(self._fake.calls)}"
+                ),
+            )
         )
 
 
@@ -62,8 +78,12 @@ class FakeLLM(llm.LLM):
         super().__init__()
         self.calls: list[list[tuple[str, str | None]]] = []
 
-    def chat(self, *, chat_ctx, tools=None, conn_options=DEFAULT_API_CONNECT_OPTIONS, **_):
-        return FakeStream(self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options)
+    def chat(
+        self, *, chat_ctx, tools=None, conn_options=DEFAULT_API_CONNECT_OPTIONS, **_
+    ):
+        return FakeStream(
+            self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options
+        )
 
 
 class RagAgent(Agent):
@@ -73,12 +93,17 @@ class RagAgent(Agent):
         self.modify_turn_ctx = modify_turn_ctx
         self.new_message_ids: list[str] = []
 
-    async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
+    async def on_user_turn_completed(
+        self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
+    ) -> None:
         query = new_message.text_content or ""
         chunks = KB[query]
         self.new_message_ids.append(new_message.id)
         if self.modify_turn_ctx:
-            turn_ctx.add_message(role="assistant", content="Context:\n" + "\n".join(c["text"] for c in chunks))
+            turn_ctx.add_message(
+                role="assistant",
+                content="Context:\n" + "\n".join(c["text"] for c in chunks),
+            )
         if self.plugin is not None:
             self.plugin.record_kb_retrieval(new_message, chunks, query=query)
 
@@ -92,15 +117,29 @@ class _Room:
 
 
 def make_plugin(session: AgentSession) -> TunerPlugin:
-    ctx = SimpleNamespace(room=_Room(), job=SimpleNamespace(id="AJ_kb"), add_shutdown_callback=lambda _cb: None)
+    ctx = SimpleNamespace(
+        room=_Room(),
+        job=SimpleNamespace(id="AJ_kb"),
+        add_shutdown_callback=lambda _cb: None,
+    )
     return TunerPlugin(
-        session, ctx, api_key="k", workspace_id=1, agent_id="a", call_type="web_call", forward_traces=False
+        session,
+        ctx,
+        api_key="k",
+        workspace_id=1,
+        agent_id="a",
+        call_type="web_call",
+        forward_traces=False,
     )
 
 
-async def run_turns(*, with_plugin: bool, preemptive: bool, modify_turn_ctx: bool = True):
+async def run_turns(
+    *, with_plugin: bool, preemptive: bool, modify_turn_ctx: bool = True
+):
     fake = FakeLLM()
-    session = AgentSession(llm=fake, turn_handling={"preemptive_generation": {"enabled": preemptive}})
+    session = AgentSession(
+        llm=fake, turn_handling={"preemptive_generation": {"enabled": preemptive}}
+    )
     plugin = make_plugin(session) if with_plugin else None
     agent = RagAgent(plugin, modify_turn_ctx)
     await session.start(agent, record=False)
@@ -110,7 +149,11 @@ async def run_turns(*, with_plugin: bool, preemptive: bool, modify_turn_ctx: boo
         now = time.time()
         if preemptive:
             act.on_preemptive_generation(
-                ar._PreemptiveGenerationInfo(new_transcript=text, transcript_confidence=1.0, started_speaking_at=now - 0.2)
+                ar._PreemptiveGenerationInfo(
+                    new_transcript=text,
+                    transcript_confidence=1.0,
+                    started_speaking_at=now - 0.2,
+                )
             )
             await asyncio.sleep(0.01)
         n_before = _assistant_count(session)
@@ -124,7 +167,11 @@ async def run_turns(*, with_plugin: bool, preemptive: bool, modify_turn_ctx: boo
 
 
 def _assistant_count(session: AgentSession) -> int:
-    return sum(1 for i in session.history.items if i.type == "message" and i.role == "assistant")
+    return sum(
+        1
+        for i in session.history.items
+        if i.type == "message" and i.role == "assistant"
+    )
 
 
 async def submitted_payload(session, plugin, monkeypatch) -> dict:
@@ -164,8 +211,14 @@ async def test_two_turn_order_from_real_session_matches_fixture(monkeypatch):
     assert [s["role"] for s in segments] == [s["role"] for s in expected]
     retrievals = [s for s in segments if s["role"] == "kb_retrieval"]
     users = [s for s in segments if s["role"] == "user"]
-    assert [r["user_turn_id"] for r in retrievals] == [u["id"] for u in users] == agent.new_message_ids
-    assert [r["chunks"] for r in retrievals] == [s["chunks"] for s in expected if s["role"] == "kb_retrieval"]
+    assert (
+        [r["user_turn_id"] for r in retrievals]
+        == [u["id"] for u in users]
+        == agent.new_message_ids
+    )
+    assert [r["chunks"] for r in retrievals] == [
+        s["chunks"] for s in expected if s["role"] == "kb_retrieval"
+    ]
     assert [r["query"] for r in retrievals] == TURNS
     assert "Refunds" not in payload["transcript"]
 
@@ -178,18 +231,42 @@ async def test_two_turn_order_from_real_session_with_langgraph_accumulator(monke
     payload = await submitted_payload(session, plugin, monkeypatch)
 
     assert [s["role"] for s in payload["transcript_with_tool_calls"]] == [
-        "user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
     ]
 
 
-async def test_preemptive_reply_with_unmodified_turn_ctx_links_by_text(monkeypatch, caplog):
+async def test_preemptive_reply_with_unmodified_turn_ctx_links_by_text(
+    monkeypatch, caplog
+):
     # Preemptive on, turn_ctx unchanged: history keeps the preemptive message, whose id differs.
-    session, plugin, agent, _ = await run_turns(with_plugin=True, preemptive=True, modify_turn_ctx=False)
+    session, plugin, agent, _ = await run_turns(
+        with_plugin=True, preemptive=True, modify_turn_ctx=False
+    )
     payload = await submitted_payload(session, plugin, monkeypatch)
     segments = payload["transcript_with_tool_calls"]
     users = [s for s in segments if s["role"] == "user"]
 
-    assert not set(agent.new_message_ids) & {u["id"] for u in users}, "precondition: ids differ"
-    assert [s["role"] for s in segments] == ["user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent"]
-    assert [s["user_turn_id"] for s in segments if s["role"] == "kb_retrieval"] == [u["id"] for u in users]
-    assert not [r for r in caplog.records if r.name == "tuner.mapper" and r.levelname == "WARNING"]
+    assert not set(agent.new_message_ids) & {
+        u["id"] for u in users
+    }, "precondition: ids differ"
+    assert [s["role"] for s in segments] == [
+        "user",
+        "kb_retrieval",
+        "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
+    ]
+    assert [s["user_turn_id"] for s in segments if s["role"] == "kb_retrieval"] == [
+        u["id"] for u in users
+    ]
+    assert not [
+        r
+        for r in caplog.records
+        if r.name == "tuner.mapper" and r.levelname == "WARNING"
+    ]

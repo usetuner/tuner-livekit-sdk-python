@@ -28,6 +28,7 @@ class KbChunk(_KbChunkOptional):
 
     text: str
 
+
 # livekit-agents creates the preemptive user message when the final transcript arrives and
 # new_message at end of turn, so they differ by the endpointing delay (default max 3.0 s).
 PREEMPTIVE_MATCH_WINDOW_S = 5.0
@@ -52,7 +53,11 @@ class KbRetrieval:
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def _normalize_chunk(index: int, chunk: Any, capture_text: bool) -> dict[str, Any]:
@@ -67,12 +72,16 @@ def _normalize_chunk(index: int, chunk: Any, capture_text: bool) -> dict[str, An
     source_id = chunk.get("source_id")
     if source_id is not None:
         if not isinstance(source_id, (str, int)) or isinstance(source_id, bool):
-            raise InvalidKbRetrievalError(f"chunk {index} 'source_id' must be a str or int")
+            raise InvalidKbRetrievalError(
+                f"chunk {index} 'source_id' must be a str or int"
+            )
         out["source_id"] = source_id
     score = chunk.get("score")
     if score is not None:
         if not _is_number(score):
-            raise InvalidKbRetrievalError(f"chunk {index} 'score' must be a finite number")
+            raise InvalidKbRetrievalError(
+                f"chunk {index} 'score' must be a finite number"
+            )
         out["score"] = score
     return out
 
@@ -101,7 +110,9 @@ def build_kb_retrieval(
         user_text=user_text if isinstance(user_text, str) else None,
         user_created_at=float(created_at) if _is_number(created_at) else None,
         recorded_at=recorded_at,
-        chunks=tuple(_normalize_chunk(i, c, capture_text) for i, c in enumerate(chunks)),
+        chunks=tuple(
+            _normalize_chunk(i, c, capture_text) for i, c in enumerate(chunks)
+        ),
         query=query,
         chunk_text_omitted=not capture_text,
     )
@@ -122,7 +133,11 @@ def resolve_user_turn_id(
         return retrieval.user_turn_id
     if not retrieval.user_text:
         return None
-    at = retrieval.user_created_at if retrieval.user_created_at is not None else retrieval.recorded_at
+    at = (
+        retrieval.user_created_at
+        if retrieval.user_created_at is not None
+        else retrieval.recorded_at
+    )
     candidates = [
         m
         for m in user_messages
@@ -134,7 +149,9 @@ def resolve_user_turn_id(
     return candidates[0].id if len(candidates) == 1 else None
 
 
-def _to_segment(retrieval: KbRetrieval, user_turn_id: str, session_start_ts: float) -> dict[str, Any]:
+def _to_segment(
+    retrieval: KbRetrieval, user_turn_id: str, session_start_ts: float
+) -> dict[str, Any]:
     seg: dict[str, Any] = {
         "role": "kb_retrieval",
         "user_turn_id": user_turn_id,
@@ -160,7 +177,9 @@ def insert_kb_retrievals(
     Unlinked retrievals go at the end with their original id (the backend flags them).
     """
     history_ids = {m.id for m in user_messages}
-    claimed = frozenset(r.user_turn_id for r in retrievals if r.user_turn_id in history_ids)
+    claimed = frozenset(
+        r.user_turn_id for r in retrievals if r.user_turn_id in history_ids
+    )
     by_turn: dict[str, list[dict]] = {}
     unlinked: list[dict] = []
     for r in retrievals:
@@ -174,14 +193,18 @@ def insert_kb_retrievals(
             )
             unlinked.append(_to_segment(r, r.user_turn_id, session_start_ts))
         else:
-            by_turn.setdefault(turn_id, []).append(_to_segment(r, turn_id, session_start_ts))
+            by_turn.setdefault(turn_id, []).append(
+                _to_segment(r, turn_id, session_start_ts)
+            )
 
     out: list[dict] = []
     for seg in segments:
         out.append(seg)
         if seg.get("role") == "user":
             out.extend(by_turn.pop(str(seg.get("id")), []))
-    for leftover in by_turn.values():  # user turn in history but not mapped (e.g. skipped)
+    for (
+        leftover
+    ) in by_turn.values():  # user turn in history but not mapped (e.g. skipped)
         out.extend(leftover)
     out.extend(unlinked)
     return out

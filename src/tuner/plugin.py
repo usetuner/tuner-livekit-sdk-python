@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING, Any, Callable
 from .client import submit_call
 from .collector import DisconnectReason, SessionState
 from .config import TunerConfig
-from ._kb_retrieval import InvalidKbRetrievalError, KbChunk, KbRetrieval, build_kb_retrieval
+from ._kb_retrieval import (
+    InvalidKbRetrievalError,
+    KbChunk,
+    KbRetrieval,
+    build_kb_retrieval,
+)
 from .tracing import setup_call_tracing
 from .mapper import to_create_call_request
 
@@ -30,6 +35,7 @@ try:
     from tuner_langchain.graph_wrapper import wrap_chain as _lg_wrap_chain
     from tuner_langchain.graph_wrapper import wrap_graph as _lg_wrap_graph
     from ._langchain_stream_filter import _ToolMessageFilter
+
     _LANGCHAIN_AVAILABLE = True
 except ImportError:
     logger.warning(
@@ -243,7 +249,9 @@ class TunerPlugin:
             return
         headers = dict(sip_headers or {})
         # Only the correlation header from ``info``; other carrier headers can hold caller PII.
-        if info is not None and not any(k.lower() == "x-correlation-id" for k in headers):
+        if info is not None and not any(
+            k.lower() == "x-correlation-id" for k in headers
+        ):
             headers["X-Correlation-Id"] = info.raw_correlation_id or ""
         for name, value in list(headers.items()):
             if name.lower() == "x-correlation-id":
@@ -292,7 +300,11 @@ class TunerPlugin:
                 )
             )
         except Exception as exc:
-            reason = str(exc) if isinstance(exc, InvalidKbRetrievalError) else type(exc).__name__
+            reason = (
+                str(exc)
+                if isinstance(exc, InvalidKbRetrievalError)
+                else type(exc).__name__
+            )
             logger.warning(
                 "record_kb_retrieval: dropped retrieval for user turn %s: %s",
                 _message_id(new_message),

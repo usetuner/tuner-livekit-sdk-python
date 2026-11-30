@@ -8,11 +8,19 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from livekit.agents.llm.chat_context import ChatMessage, FunctionCall, FunctionCallOutput
+from livekit.agents.llm.chat_context import (
+    ChatMessage,
+    FunctionCall,
+    FunctionCallOutput,
+)
 
 from tuner.collector import SessionState
 from tuner.config import TunerConfig
-from tuner._kb_retrieval import InvalidKbRetrievalError, build_kb_retrieval, resolve_user_turn_id
+from tuner._kb_retrieval import (
+    InvalidKbRetrievalError,
+    build_kb_retrieval,
+    resolve_user_turn_id,
+)
 from tuner.mapper import map_history_to_segments, to_create_call_request
 from tuner.plugin import TunerPlugin
 
@@ -42,7 +50,11 @@ def agent_msg(text: str, at: float) -> ChatMessage:
 
 def record(msg, chunks, query=None, *, capture_text=True, at=None):
     return build_kb_retrieval(
-        msg, chunks, query, capture_text=capture_text, recorded_at=at if at is not None else msg.created_at + 0.05
+        msg,
+        chunks,
+        query,
+        capture_text=capture_text,
+        recorded_at=at if at is not None else msg.created_at + 0.05,
     )
 
 
@@ -57,7 +69,12 @@ def two_turn_history():
 def two_turn_retrievals(items):
     u1, _, u2, _ = items
     return [
-        record(u1, [{"text": SECRET, "source_id": "refund#1", "score": 0.82}], query="refund window", at=T0 + 1.5),
+        record(
+            u1,
+            [{"text": SECRET, "source_id": "refund#1", "score": 0.82}],
+            query="refund window",
+            at=T0 + 1.5,
+        ),
         record(u2, ["Express shipping arrives in 1 to 2 business days."], at=T0 + 3.5),
     ]
 
@@ -69,7 +86,12 @@ def test_accepts_strings_and_dicts_and_copies_inputs():
     msg = user_msg("q", T0, id="item_q")
     chunks = [
         "plain chunk",
-        {"text": "dict chunk", "source_id": "doc-1#2", "score": 0.5, "extra": "ignored"},
+        {
+            "text": "dict chunk",
+            "source_id": "doc-1#2",
+            "score": 0.5,
+            "extra": "ignored",
+        },
         {"text": "int id", "source_id": 7, "score": 1},
     ]
     before = msg.model_dump()
@@ -91,7 +113,11 @@ def test_accepts_strings_and_dicts_and_copies_inputs():
 
 def test_flag_off_keeps_source_id_and_score_but_no_text():
     msg = user_msg("q", T0, id="item_q")
-    r = record(msg, [SECRET, {"text": SECRET, "source_id": "d#1", "score": 0.3}], capture_text=False)
+    r = record(
+        msg,
+        [SECRET, {"text": SECRET, "source_id": "d#1", "score": 0.3}],
+        capture_text=False,
+    )
     assert list(r.chunks) == [{}, {"source_id": "d#1", "score": 0.3}]
     assert r.chunk_text_omitted is True
     assert SECRET not in repr(r)
@@ -120,7 +146,9 @@ def test_bad_query_or_message_raises_invalid():
     with pytest.raises(InvalidKbRetrievalError):
         record(user_msg("q", T0, id="item_q"), ["x"], query=42)
     with pytest.raises(InvalidKbRetrievalError):
-        build_kb_retrieval(SimpleNamespace(id=None), ["x"], None, capture_text=True, recorded_at=T0)
+        build_kb_retrieval(
+            SimpleNamespace(id=None), ["x"], None, capture_text=True, recorded_at=T0
+        )
 
 
 # --- resolve_user_turn_id (preemptive fallback) ------------------------------
@@ -151,7 +179,9 @@ def test_earlier_identical_turn_outside_window_is_not_matched(caplog):
 
     assert resolve_user_turn_id(record(lost, ["x"]), [yes_turn1]) is None
     with caplog.at_level(logging.WARNING, logger="tuner.mapper"):
-        segments = map_history_to_segments(items, T0, kb_retrievals=[record(lost, ["x"])])
+        segments = map_history_to_segments(
+            items, T0, kb_retrievals=[record(lost, ["x"])]
+        )
     assert segments[-1]["user_turn_id"] == "item_lost"
     assert "item_lost" in caplog.text
 
@@ -174,7 +204,12 @@ def test_exact_id_claimed_turn_is_skipped_by_fallback():
 def test_two_candidates_in_window_is_ambiguous():
     a = user_msg("yes", T0 + 1, id="item_a")
     b = user_msg("yes", T0 + 2, id="item_b")
-    assert resolve_user_turn_id(record(user_msg("yes", T0 + 1.5, id="item_new"), ["x"]), [a, b]) is None
+    assert (
+        resolve_user_turn_id(
+            record(user_msg("yes", T0 + 1.5, id="item_new"), ["x"]), [a, b]
+        )
+        is None
+    )
 
 
 def test_unresolvable_returns_none():
@@ -191,9 +226,18 @@ def _roles(segments):
 
 def test_two_turn_order_without_langgraph():
     items = two_turn_history()
-    segments = map_history_to_segments(items, T0, kb_retrievals=two_turn_retrievals(items))
+    segments = map_history_to_segments(
+        items, T0, kb_retrievals=two_turn_retrievals(items)
+    )
 
-    assert _roles(segments) == ["user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent"]
+    assert _roles(segments) == [
+        "user",
+        "kb_retrieval",
+        "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
+    ]
     assert segments[0]["id"] == "item_u1" and segments[0]["metadata"]["id"] == "item_u1"
     assert segments[1] == {
         "role": "kb_retrieval",
@@ -203,7 +247,9 @@ def test_two_turn_order_without_langgraph():
         "chunks": [{"text": SECRET, "source_id": "refund#1", "score": 0.82}],
     }
     assert segments[4]["user_turn_id"] == "item_u2"
-    assert segments[4]["chunks"] == [{"text": "Express shipping arrives in 1 to 2 business days."}]
+    assert segments[4]["chunks"] == [
+        {"text": "Express shipping arrives in 1 to 2 business days."}
+    ]
     assert "query" not in segments[4]
 
 
@@ -215,7 +261,9 @@ def _accumulator_with_graph_between_turns():
     for start_s in (1.3, 3.3):
         root, node = str(uuid4()), str(uuid4())
         acc.on_graph_start(root, ns + int(start_s * 1e9))
-        acc.on_node_start("answer_node", node, root, ns + int((start_s + 0.1) * 1e9), {})
+        acc.on_node_start(
+            "answer_node", node, root, ns + int((start_s + 0.1) * 1e9), {}
+        )
         acc.on_node_end(node, ns + int((start_s + 0.3) * 1e9), {})
         acc.on_graph_end(root, ns + int((start_s + 0.4) * 1e9))
     return acc
@@ -224,12 +272,22 @@ def _accumulator_with_graph_between_turns():
 def test_two_turn_order_with_langgraph_accumulator():
     items = two_turn_history()
     segments = map_history_to_segments(
-        items, T0, lg_acc=_accumulator_with_graph_between_turns(), kb_retrievals=two_turn_retrievals(items)
+        items,
+        T0,
+        lg_acc=_accumulator_with_graph_between_turns(),
+        kb_retrievals=two_turn_retrievals(items),
     )
     no_nodes = [s for s in segments if s["role"] != "node_transition"]
 
     assert "node_transition" in _roles(segments)
-    assert _roles(no_nodes) == ["user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent"]
+    assert _roles(no_nodes) == [
+        "user",
+        "kb_retrieval",
+        "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
+    ]
     for i, seg in enumerate(segments):
         if seg["role"] == "kb_retrieval":
             assert segments[i - 1]["role"] == "user"
@@ -264,20 +322,30 @@ def test_tool_calls_unchanged_and_follow_the_retrieval():
     items = [
         u1,
         FunctionCall(call_id="c1", name="check", arguments="{}", created_at=T0 + 1.5),
-        FunctionCallOutput(call_id="c1", name="check", output="ok", is_error=False, created_at=T0 + 1.6),
+        FunctionCallOutput(
+            call_id="c1", name="check", output="ok", is_error=False, created_at=T0 + 1.6
+        ),
         agent_msg("Booked.", T0 + 2),
     ]
     plain = map_history_to_segments(items, T0)
     with_kb = map_history_to_segments(items, T0, kb_retrievals=[record(u1, ["menu"])])
 
-    assert _roles(with_kb) == ["user", "kb_retrieval", "agent_function", "agent_result", "agent"]
+    assert _roles(with_kb) == [
+        "user",
+        "kb_retrieval",
+        "agent_function",
+        "agent_result",
+        "agent",
+    ]
     assert [s for s in with_kb if s["role"] != "kb_retrieval"] == plain
 
 
 def test_preemptive_mismatch_links_to_history_id():
     items = two_turn_history()
     new_message = user_msg("And express shipping?", T0 + 3.4, id="item_preempt_new")
-    segments = map_history_to_segments(items, T0, kb_retrievals=[record(new_message, ["x"])])
+    segments = map_history_to_segments(
+        items, T0, kb_retrievals=[record(new_message, ["x"])]
+    )
 
     idx = _roles(segments).index("kb_retrieval")
     assert segments[idx]["user_turn_id"] == "item_u2"
@@ -292,7 +360,11 @@ def test_unlinked_retrieval_warns_without_text_and_is_sent_with_original_id(capl
     with caplog.at_level(logging.WARNING, logger="tuner.mapper"):
         segments = map_history_to_segments(items, T0, kb_retrievals=[r])
 
-    warnings = [rec for rec in caplog.records if rec.name == "tuner.mapper" and rec.levelno == logging.WARNING]
+    warnings = [
+        rec
+        for rec in caplog.records
+        if rec.name == "tuner.mapper" and rec.levelno == logging.WARNING
+    ]
     assert len(warnings) == 1
     assert "item_stray" in warnings[0].getMessage()
     assert SECRET not in caplog.text
@@ -306,8 +378,16 @@ def test_unlinked_retrieval_warns_without_text_and_is_sent_with_original_id(capl
 
 def test_flag_off_segment_has_no_text():
     items = two_turn_history()
-    r = record(items[0], [SECRET, {"text": SECRET, "source_id": "d#1", "score": 0.4}], capture_text=False)
-    seg = next(s for s in map_history_to_segments(items, T0, kb_retrievals=[r]) if s["role"] == "kb_retrieval")
+    r = record(
+        items[0],
+        [SECRET, {"text": SECRET, "source_id": "d#1", "score": 0.4}],
+        capture_text=False,
+    )
+    seg = next(
+        s
+        for s in map_history_to_segments(items, T0, kb_retrievals=[r])
+        if s["role"] == "kb_retrieval"
+    )
 
     assert seg["chunk_text_omitted"] is True
     assert seg["chunks"] == [{}, {"source_id": "d#1", "score": 0.4}]
@@ -317,7 +397,11 @@ def test_flag_off_segment_has_no_text():
 def test_empty_retrieval_is_sent_as_empty_chunks():
     items = two_turn_history()
     seg = next(
-        s for s in map_history_to_segments(items, T0, kb_retrievals=[record(items[0], [])]) if s["role"] == "kb_retrieval"
+        s
+        for s in map_history_to_segments(
+            items, T0, kb_retrievals=[record(items[0], [])]
+        )
+        if s["role"] == "kb_retrieval"
     )
     assert seg["chunks"] == []
     assert "chunk_text_omitted" not in seg
@@ -340,8 +424,20 @@ class _Emitter:
 
 
 def make_plugin(**kwargs) -> TunerPlugin:
-    ctx = SimpleNamespace(room=_Emitter(), job=SimpleNamespace(id="job_1"), add_shutdown_callback=lambda _cb: None)
-    return TunerPlugin(_Emitter(), ctx, api_key="k", workspace_id=1, agent_id="a", forward_traces=False, **kwargs)
+    ctx = SimpleNamespace(
+        room=_Emitter(),
+        job=SimpleNamespace(id="job_1"),
+        add_shutdown_callback=lambda _cb: None,
+    )
+    return TunerPlugin(
+        _Emitter(),
+        ctx,
+        api_key="k",
+        workspace_id=1,
+        agent_id="a",
+        forward_traces=False,
+        **kwargs,
+    )
 
 
 def test_plugin_records_several_retrievals_per_turn():
@@ -349,14 +445,19 @@ def test_plugin_records_several_retrievals_per_turn():
     msg = user_msg("q", T0, id="item_q")
     plugin.record_kb_retrieval(msg, ["one"])
     plugin.record_kb_retrieval(msg, [{"text": "two", "score": 0.1}], query="q")
-    assert [list(r.chunks) for r in plugin._kb_retrievals] == [[{"text": "one"}], [{"text": "two", "score": 0.1}]]
+    assert [list(r.chunks) for r in plugin._kb_retrievals] == [
+        [{"text": "one"}],
+        [{"text": "two", "score": 0.1}],
+    ]
 
 
 def test_plugin_never_raises_and_logs_ids_only(caplog):
     plugin = make_plugin()
     msg = user_msg("my card is 4111", T0, id="item_bad")
     with caplog.at_level(logging.WARNING):
-        plugin.record_kb_retrieval(msg, [{"text": SECRET, "score": "bad"}], query="secret query text")
+        plugin.record_kb_retrieval(
+            msg, [{"text": SECRET, "score": "bad"}], query="secret query text"
+        )
         plugin.record_kb_retrieval(object(), [SECRET])  # not a message at all
 
     assert plugin._kb_retrievals == []
@@ -383,15 +484,27 @@ def test_to_create_call_request_includes_retrievals():
 
     items = two_turn_history()
     state = SessionState(start_timestamp=T0, end_timestamp=T0 + 5)
-    config = TunerConfig(api_key="k", workspace_id=1, agent_id="a", call_type="web_call")
-    ctx = SimpleNamespace(job=SimpleNamespace(id="job_1"), room=SimpleNamespace(name="r", remote_participants={}))
+    config = TunerConfig(
+        api_key="k", workspace_id=1, agent_id="a", call_type="web_call"
+    )
+    ctx = SimpleNamespace(
+        job=SimpleNamespace(id="job_1"),
+        room=SimpleNamespace(name="r", remote_participants={}),
+    )
     session = MagicMock(spec=AgentSession)
     session.stt = session.llm = session.tts = None
 
-    payload = to_create_call_request(session, state, items, config, ctx, kb_retrievals=two_turn_retrievals(items))
+    payload = to_create_call_request(
+        session, state, items, config, ctx, kb_retrievals=two_turn_retrievals(items)
+    )
 
     assert _roles(payload["transcript_with_tool_calls"]) == [
-        "user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
+        "user",
+        "kb_retrieval",
+        "agent",
     ]
     assert "kb_retrieval" not in payload["transcript"]
 
