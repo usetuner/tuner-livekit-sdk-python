@@ -1,8 +1,7 @@
 """KB retrieval capture against a real AgentSession / AgentActivity (text only, fake LLM).
 
 session.run(user_input=) never calls on_user_turn_completed, so these tests drive the
-AgentActivity hooks AudioRecognition calls after STT and end-of-turn (as in
-docs/spikes/kb_retrieval_spike.py).
+AgentActivity hooks AudioRecognition calls after STT and end-of-turn.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from tuner.plugin import TunerPlugin
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "kb_retrieval_two_turn.json").read_text())
 TURNS = ["What is your refund window?", "How long does express shipping take?"]
-# Same KB results the spike recorded in the fixture.
+# Same KB results as in the fixture.
 KB = {
     seg["query"]: seg["chunks"]
     for seg in FIXTURE["transcript_with_tool_calls"]
@@ -184,13 +183,13 @@ async def test_two_turn_order_from_real_session_with_langgraph_accumulator(monke
 
 
 async def test_preemptive_reply_with_unmodified_turn_ctx_links_by_text(monkeypatch, caplog):
-    # Scenario C in the spike: history keeps the preemptive message, whose id differs.
+    # Preemptive on, turn_ctx unchanged: history keeps the preemptive message, whose id differs.
     session, plugin, agent, _ = await run_turns(with_plugin=True, preemptive=True, modify_turn_ctx=False)
     payload = await submitted_payload(session, plugin, monkeypatch)
     segments = payload["transcript_with_tool_calls"]
     users = [s for s in segments if s["role"] == "user"]
 
-    assert not set(agent.new_message_ids) & {u["id"] for u in users}, "spike precondition: ids differ"
+    assert not set(agent.new_message_ids) & {u["id"] for u in users}, "precondition: ids differ"
     assert [s["role"] for s in segments] == ["user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent"]
     assert [s["user_turn_id"] for s in segments if s["role"] == "kb_retrieval"] == [u["id"] for u in users]
     assert not [r for r in caplog.records if r.name == "tuner.mapper" and r.levelname == "WARNING"]
