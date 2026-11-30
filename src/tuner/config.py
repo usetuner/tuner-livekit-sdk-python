@@ -52,7 +52,7 @@ class TunerConfig:
     forward_traces: bool = True
     timeout_seconds: float = 30.0
     max_retries: int = 3
-    # Send chunk text from record_kb_retrieval. When False, only source_id/score are sent.
+    # Send chunk text and query from record_kb_retrieval. When False, only source_id/score.
     capture_kb_chunk_text: bool = True
 
     @classmethod
@@ -88,7 +88,7 @@ class TunerConfig:
             TUNER_BASE_URL       - API base URL (default: https://api.usetuner.ai)
             AGENT_VERSION        - Version identifier attached to every call
             TUNER_CAPTURE_KB_CHUNK_TEXT - "false" to send KB retrievals without chunk text
-                                   (default: true)
+                                   or query (default: true)
 
         Optional args:
             recipient            - Callee phone number or SIP URL (e.g. "+15551234567"

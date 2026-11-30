@@ -108,7 +108,7 @@ class TunerPlugin:
             sip_call_id=sip_id,              # optional override; auto-captured from sip.callIDFull
             recipient="+15551234567",        # callee phone number or SIP URL (optional)
             extra_metadata={"env": "prod"},
-            capture_kb_chunk_text=False,     # send KB retrievals without chunk text
+            capture_kb_chunk_text=False,     # send KB retrievals without chunk text or query
             max_retries=3,
             timeout_seconds=30,
         )

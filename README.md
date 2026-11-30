@@ -77,7 +77,7 @@ That's it. The plugin listens to session events and submits call data to Tuner w
 | `TUNER_WORKSPACE_ID` | ✅ | Integer workspace ID |
 | `TUNER_AGENT_ID` | ✅ | Agent identifier from Tuner Agent Settings |
 | `TUNER_BASE_URL` | — | API base URL (default: `https://api.usetuner.ai`) |
-| `TUNER_CAPTURE_KB_CHUNK_TEXT` | — | `false` to send KB retrievals without chunk text (default: `true`). See [KB retrievals](#kb-retrievals-rag) |
+| `TUNER_CAPTURE_KB_CHUNK_TEXT` | — | `false` to send KB retrievals without chunk text or query (default: `true`). See [KB retrievals](#kb-retrievals-rag) |
 
 ### Credentials from code
 
@@ -358,7 +358,7 @@ await session.start(agent=RagAgent(plugin), room=ctx.room)
 - It never raises. An invalid `source_id`, `score` or `query` is left out with a warning (IDs only) and the rest is kept. A retrieval with a chunk that has no `text`, `chunks` that is not a list, or a `new_message` without an ID is dropped with a warning.
 - Each retrieval is sent as a `kb_retrieval` segment right after its user turn, linked by `user_turn_id`. With preemptive generation, `session.history` can hold a copy of the user message with a different ID; the plugin then links to the one history message with the same text created within 5 seconds of `new_message` (not already linked by ID). If there is no such message, or more than one, it logs a warning on the `tuner.mapper` logger and sends the retrieval with the original ID, and Tuner marks it as not linked to a turn.
 
-To send retrievals without the chunk text (only `source_id` and `score`), pass `capture_kb_chunk_text=False` or set `TUNER_CAPTURE_KB_CHUNK_TEXT=false`.
+To send retrievals without the chunk text or the query (only `source_id` and `score`), pass `capture_kb_chunk_text=False` or set `TUNER_CAPTURE_KB_CHUNK_TEXT=false`.
 
 ## Simulation correlation (SIP)
 
@@ -455,7 +455,7 @@ register_provider(AcmeProvider())
 
 The plugin submits the following to the Tuner API for each call: the plain-text transcript, per-turn timing metadata (see [Data captured](#data-captured)), tool call names/arguments/results, token/character/audio usage counts, and any `extra_metadata` you configure. It does not access raw audio, video, or room recordings directly — recordings are only referenced by the URL your `recording_url_resolver` returns.
 
-KB chunks passed to `record_kb_retrieval` are sent as `kb_retrieval` transcript segments, including their text and the optional `query`. Pass `capture_kb_chunk_text=False` (or set `TUNER_CAPTURE_KB_CHUNK_TEXT=false`) to send only `source_id` and `score`, marked `chunk_text_omitted`; the Hallucination eval then cannot use that content as a source. An unrecognised `TUNER_CAPTURE_KB_CHUNK_TEXT` value logs a warning and is treated as `false`, so chunk text is left out while the call is still sent. Nothing is captured unless you call `record_kb_retrieval`.
+KB chunks passed to `record_kb_retrieval` are sent as `kb_retrieval` transcript segments, including their text and the optional `query`. Pass `capture_kb_chunk_text=False` (or set `TUNER_CAPTURE_KB_CHUNK_TEXT=false`) to send only `source_id` and `score`, marked `chunk_text_omitted`, with no chunk text and no `query`; the Hallucination eval then cannot use that content as a source. An unrecognised `TUNER_CAPTURE_KB_CHUNK_TEXT` value logs a warning and is treated as `false`, so chunk text is left out while the call is still sent. Nothing is captured unless you call `record_kb_retrieval`.
 
 Use `CaptureConfig` (see [LangGraph / LangChain observability](#langgraph--langchain-observability)) to exclude tool inputs or node instructions from LangGraph/LangChain traces, and `enabled=False` to disable submission entirely for local development or test environments.
 

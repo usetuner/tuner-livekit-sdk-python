@@ -139,7 +139,7 @@ def build_kb_retrieval(
         chunks=tuple(
             _normalize_chunk(turn_id, i, c, capture_text) for i, c in enumerate(chunks)
         ),
-        query=query,
+        query=query if capture_text else None,  # the query is user text too
         chunk_text_omitted=not capture_text,
     )
 

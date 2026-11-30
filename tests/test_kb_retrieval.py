@@ -421,11 +421,12 @@ def test_unlinked_retrieval_warns_without_text_and_is_sent_with_original_id(capl
     assert segments[-1]["chunks"] == [{"text": SECRET}]
 
 
-def test_flag_off_segment_has_no_text():
+def test_flag_off_segment_has_no_text_and_no_query():
     items = two_turn_history()
     r = record(
         items[0],
         [SECRET, {"text": SECRET, "source_id": "d#1", "score": 0.4}],
+        query="secret query text",
         capture_text=False,
     )
     seg = next(
@@ -436,7 +437,8 @@ def test_flag_off_segment_has_no_text():
 
     assert seg["chunk_text_omitted"] is True
     assert seg["chunks"] == [{}, {"source_id": "d#1", "score": 0.4}]
-    assert SECRET not in repr(seg)
+    assert "query" not in seg
+    assert SECRET not in repr(seg) and "secret query text" not in repr(seg)
 
 
 def test_empty_retrieval_is_sent_as_empty_chunks():
@@ -513,9 +515,10 @@ def test_plugin_never_raises_and_logs_ids_only(caplog):
 
 def test_plugin_flag_off_and_disabled_plugin():
     off = make_plugin(capture_kb_chunk_text=False)
-    off.record_kb_retrieval(user_msg("q", T0, id="item_q"), [SECRET])
+    off.record_kb_retrieval(user_msg("q", T0, id="item_q"), [SECRET], query="q")
     assert off._kb_retrievals[0].chunk_text_omitted is True
     assert off._kb_retrievals[0].chunks == ({},)
+    assert off._kb_retrievals[0].query is None
 
     disabled = make_plugin(enabled=False)
     disabled.record_kb_retrieval(user_msg("q", T0, id="item_q"), [SECRET])

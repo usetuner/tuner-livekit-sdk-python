@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `TunerPlugin.record_kb_retrieval(new_message, chunks, *, query=None)` records the KB chunks retrieved for a user turn. Each is sent as a `kb_retrieval` transcript segment right after its user turn, linked by `user_turn_id`, so Tuner's evals can use KB content as a source.
 - `KbChunk`, a `TypedDict` for the chunk dicts (`text`, optional `source_id` and `score`), exported from `tuner`.
-- `capture_kb_chunk_text` option (env `TUNER_CAPTURE_KB_CHUNK_TEXT`, default on). When off, retrievals are sent with `chunk_text_omitted: true` and only `source_id` and `score`.
+- `capture_kb_chunk_text` option (env `TUNER_CAPTURE_KB_CHUNK_TEXT`, default on). When off, retrievals are sent with `chunk_text_omitted: true` and only `source_id` and `score`: no chunk text and no `query`.
 - `user` transcript segments carry the item ID as a top-level `id` (it stays in `metadata.id` too).
 
 ## [0.1.13] - 2026-11-06
