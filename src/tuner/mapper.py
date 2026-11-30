@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Any
 
 from livekit.agents import AgentSession
 
-from .kb_retrieval import insert_kb_retrievals
+from ._kb_retrieval import insert_kb_retrievals
 
 if TYPE_CHECKING:
     from .collector import SessionState
     from .config import TunerConfig
-    from .kb_retrieval import KbRetrieval
+    from ._kb_retrieval import KbRetrieval
 
 try:
     from tuner_langchain import TunerAccumulator

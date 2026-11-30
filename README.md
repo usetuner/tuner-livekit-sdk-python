@@ -351,8 +351,8 @@ plugin = TunerPlugin(session, ctx)
 await session.start(agent=RagAgent(plugin), room=ctx.room)
 ```
 
-- `chunks` is a list of strings, or of dicts with `text` and optional `source_id` and `score`. Pass `[]` when the retrieval ran and found nothing.
-- `query` is optional. Several calls for one turn are fine; they are kept in call order.
+- `chunks` is a list of strings, or of `KbChunk` dicts (`from tuner import KbChunk`) with `text` and optional `source_id` and `score`. Pass `[]` when the retrieval ran and found nothing.
+- `query` is optional and keyword-only. Several calls for one turn are fine; they are kept in call order.
 - The call only copies its inputs. It never changes `new_message` or `turn_ctx`, so what the LLM receives is the same with or without it.
 - It never raises. Invalid input logs a warning (IDs only) and is dropped.
 - Each retrieval is sent as a `kb_retrieval` segment right after its user turn, linked by `user_turn_id`. With preemptive generation, `session.history` can hold a copy of the user message with a different ID; the plugin then links to the one history message with the same text created within 5 seconds of `new_message` (not already linked by ID). If there is no such message, or more than one, it logs a warning on the `tuner.mapper` logger and sends the retrieval with the original ID, and Tuner marks it as not linked to a turn.

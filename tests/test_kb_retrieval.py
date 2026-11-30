@@ -12,7 +12,7 @@ from livekit.agents.llm.chat_context import ChatMessage, FunctionCall, FunctionC
 
 from tuner.collector import SessionState
 from tuner.config import TunerConfig
-from tuner.kb_retrieval import InvalidKbRetrieval, build_kb_retrieval, resolve_user_turn_id
+from tuner._kb_retrieval import InvalidKbRetrievalError, build_kb_retrieval, resolve_user_turn_id
 from tuner.mapper import map_history_to_segments, to_create_call_request
 from tuner.plugin import TunerPlugin
 
@@ -112,14 +112,14 @@ def test_flag_off_keeps_source_id_and_score_but_no_text():
     ],
 )
 def test_bad_chunks_raise_invalid(chunks):
-    with pytest.raises(InvalidKbRetrieval):
+    with pytest.raises(InvalidKbRetrievalError):
         record(user_msg("q", T0, id="item_q"), chunks)
 
 
 def test_bad_query_or_message_raises_invalid():
-    with pytest.raises(InvalidKbRetrieval):
+    with pytest.raises(InvalidKbRetrievalError):
         record(user_msg("q", T0, id="item_q"), ["x"], query=42)
-    with pytest.raises(InvalidKbRetrieval):
+    with pytest.raises(InvalidKbRetrievalError):
         build_kb_retrieval(SimpleNamespace(id=None), ["x"], None, capture_text=True, recorded_at=T0)
 
 
@@ -394,3 +394,18 @@ def test_to_create_call_request_includes_retrievals():
         "user", "kb_retrieval", "agent", "user", "kb_retrieval", "agent",
     ]
     assert "kb_retrieval" not in payload["transcript"]
+
+
+def test_public_api_exports_kb_chunk_and_query_is_keyword_only():
+    import inspect
+
+    import tuner
+
+    assert "KbChunk" in tuner.__all__
+    chunk: tuner.KbChunk = {"text": "t", "source_id": "d#1", "score": 0.5}
+    assert tuner.KbChunk.__required_keys__ == frozenset({"text"})
+
+    param = inspect.signature(TunerPlugin.record_kb_retrieval).parameters["query"]
+    assert param.kind is inspect.Parameter.KEYWORD_ONLY
+    with pytest.raises(TypeError):
+        make_plugin().record_kb_retrieval(user_msg("q", T0, id="item_q"), [chunk], "q")  # type: ignore[misc]

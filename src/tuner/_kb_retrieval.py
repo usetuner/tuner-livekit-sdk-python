@@ -9,16 +9,31 @@ import logging
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
+from uuid import UUID
 
 logger = logging.getLogger("tuner.mapper")
+
+
+class _KbChunkOptional(TypedDict, total=False):
+    source_id: str | int | UUID
+    score: float
+
+
+class KbChunk(_KbChunkOptional):
+    """One retrieved chunk for ``TunerPlugin.record_kb_retrieval``.
+
+    ``text`` is required; ``source_id`` and ``score`` are optional.
+    """
+
+    text: str
 
 # livekit-agents creates the preemptive user message when the final transcript arrives and
 # new_message at end of turn, so they differ by the endpointing delay (default max 3.0 s).
 PREEMPTIVE_MATCH_WINDOW_S = 5.0
 
 
-class InvalidKbRetrieval(ValueError):
+class InvalidKbRetrievalError(ValueError):
     """Raised for unusable record_kb_retrieval input. Messages never include input values."""
 
 
@@ -44,20 +59,20 @@ def _normalize_chunk(index: int, chunk: Any, capture_text: bool) -> dict[str, An
     if isinstance(chunk, str):
         return {"text": chunk} if capture_text else {}
     if not isinstance(chunk, Mapping):
-        raise InvalidKbRetrieval(f"chunk {index} must be a str or a dict")
+        raise InvalidKbRetrievalError(f"chunk {index} must be a str or a dict")
     text = chunk.get("text")
     if not isinstance(text, str):
-        raise InvalidKbRetrieval(f"chunk {index} needs a str 'text'")
+        raise InvalidKbRetrievalError(f"chunk {index} needs a str 'text'")
     out: dict[str, Any] = {"text": text} if capture_text else {}
     source_id = chunk.get("source_id")
     if source_id is not None:
         if not isinstance(source_id, (str, int)) or isinstance(source_id, bool):
-            raise InvalidKbRetrieval(f"chunk {index} 'source_id' must be a str or int")
+            raise InvalidKbRetrievalError(f"chunk {index} 'source_id' must be a str or int")
         out["source_id"] = source_id
     score = chunk.get("score")
     if score is not None:
         if not _is_number(score):
-            raise InvalidKbRetrieval(f"chunk {index} 'score' must be a finite number")
+            raise InvalidKbRetrievalError(f"chunk {index} 'score' must be a finite number")
         out["score"] = score
     return out
 
@@ -73,11 +88,11 @@ def build_kb_retrieval(
     """Copy what the customer passed into a KbRetrieval. Reads ``new_message`` only."""
     turn_id = getattr(new_message, "id", None)
     if not isinstance(turn_id, str) or not turn_id:
-        raise InvalidKbRetrieval("new_message has no id")
+        raise InvalidKbRetrievalError("new_message has no id")
     if isinstance(chunks, (str, bytes)) or not isinstance(chunks, Sequence):
-        raise InvalidKbRetrieval("chunks must be a list")
+        raise InvalidKbRetrievalError("chunks must be a list")
     if query is not None and not isinstance(query, str):
-        raise InvalidKbRetrieval("query must be a str")
+        raise InvalidKbRetrievalError("query must be a str")
 
     user_text = getattr(new_message, "text_content", None)
     created_at: Any = getattr(new_message, "created_at", None)

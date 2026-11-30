@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, Any, Callable
 from .client import submit_call
 from .collector import DisconnectReason, SessionState
 from .config import TunerConfig
-from .kb_retrieval import InvalidKbRetrieval, KbRetrieval, build_kb_retrieval
+from ._kb_retrieval import InvalidKbRetrievalError, KbChunk, KbRetrieval, build_kb_retrieval
 from .tracing import setup_call_tracing
 from .mapper import to_create_call_request
 
 if TYPE_CHECKING:
     from livekit.agents import AgentSession, JobContext
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from livekit.agents.llm import ChatMessage
 
@@ -267,14 +267,15 @@ class TunerPlugin:
     def record_kb_retrieval(
         self,
         new_message: "ChatMessage",
-        chunks: "Sequence[str | Mapping[str, Any]]",
+        chunks: "Sequence[str | KbChunk]",
+        *,
         query: str | None = None,
     ) -> None:
         """Record the KB chunks retrieved for a user turn, so Tuner's evals can see them.
 
         Call it from ``Agent.on_user_turn_completed`` with the ``new_message`` you got.
-        ``chunks`` is a list of strings or of dicts with ``text`` and optional
-        ``source_id`` and ``score``; ``[]`` means the retrieval ran and found nothing.
+        ``chunks`` is a list of strings or of ``KbChunk`` dicts (``text`` and optional
+        ``source_id`` and ``score``); ``[]`` means the retrieval ran and found nothing.
         It only copies its inputs: it never changes ``new_message`` or ``turn_ctx``,
         so the LLM input is unchanged. It never raises; bad input is logged and dropped.
         """
@@ -291,7 +292,7 @@ class TunerPlugin:
                 )
             )
         except Exception as exc:
-            reason = str(exc) if isinstance(exc, InvalidKbRetrieval) else type(exc).__name__
+            reason = str(exc) if isinstance(exc, InvalidKbRetrievalError) else type(exc).__name__
             logger.warning(
                 "record_kb_retrieval: dropped retrieval for user turn %s: %s",
                 _message_id(new_message),
