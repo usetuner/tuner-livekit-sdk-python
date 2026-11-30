@@ -165,12 +165,21 @@ def map_history_to_segments(
 
     # After the sort: placement follows the turn link, not timestamps.
     if kb_retrievals:
-        user_messages = [
-            i for i in items if isinstance(i, ChatMessage) and i.role == "user"
-        ]
-        segments = insert_kb_retrievals(
-            segments, kb_retrievals, user_messages, session_start_ts
-        )
+        try:
+            user_messages = [
+                i for i in items if isinstance(i, ChatMessage) and i.role == "user"
+            ]
+            segments = insert_kb_retrievals(
+                segments, kb_retrievals, user_messages, session_start_ts
+            )
+        except Exception as exc:
+            # KB segments are optional; never lose the rest of the call over them.
+            logger.warning(
+                "Failed to add %d kb_retrieval segment(s) (%s); sending the call without them",
+                len(kb_retrievals),
+                type(exc).__name__,
+            )
+            logger.debug("kb_retrieval insertion error", exc_info=True)
 
     return segments
 

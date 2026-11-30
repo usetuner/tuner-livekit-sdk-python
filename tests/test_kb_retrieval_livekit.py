@@ -270,3 +270,22 @@ async def test_preemptive_reply_with_unmodified_turn_ctx_links_by_text(
         for r in caplog.records
         if r.name == "tuner.mapper" and r.levelname == "WARNING"
     ]
+
+
+async def test_kb_insertion_failure_still_sends_the_call(monkeypatch, caplog):
+    import tuner.mapper as mapper_module
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    session, plugin, _, _ = await run_turns(with_plugin=True, preemptive=False)
+    monkeypatch.setattr(mapper_module, "insert_kb_retrievals", broken)
+    payload = await submitted_payload(session, plugin, monkeypatch)
+
+    assert [s["role"] for s in payload["transcript_with_tool_calls"]] == [
+        "user",
+        "agent",
+        "user",
+        "agent",
+    ]
+    assert "Failed to add 2 kb_retrieval segment(s) (RuntimeError)" in caplog.text
