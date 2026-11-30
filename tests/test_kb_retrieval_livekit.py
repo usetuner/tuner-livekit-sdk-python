@@ -223,7 +223,10 @@ async def test_two_turn_order_from_real_session_matches_fixture(monkeypatch):
     assert "Refunds" not in payload["transcript"]
 
 
-async def test_two_turn_order_from_real_session_with_langgraph_accumulator(monkeypatch):
+async def test_two_turn_order_from_real_session_with_empty_langgraph_accumulator(
+    monkeypatch,
+):
+    # Exercises the LangGraph sort path only; graph segments are covered in test_kb_retrieval.py.
     from tuner_langchain import TunerAccumulator
 
     session, plugin, _, _ = await run_turns(with_plugin=True, preemptive=False)
