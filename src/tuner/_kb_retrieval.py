@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
+import numbers
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TypedDict
@@ -52,15 +53,36 @@ class KbRetrieval:
         return f"KbRetrieval(user_turn_id={self.user_turn_id!r}, chunks={len(self.chunks)})"
 
 
-def _is_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
+def _finite_float(value: Any) -> float | None:
+    """``value`` as a finite float if it is a real number (numpy scalars included), else None."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        return None
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
+def _normalize_source_id(value: Any) -> str | int | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, numbers.Integral) and not isinstance(value, bool):
+        return int(value)
+    if isinstance(value, UUID):
+        return str(value)
+    return None
+
+
+def _drop_field(turn_id: str, index: int, field: str) -> None:
+    logger.warning(
+        "record_kb_retrieval: user turn %s chunk %d: dropped invalid '%s'",
+        turn_id,
+        index,
+        field,
     )
 
 
-def _normalize_chunk(index: int, chunk: Any, capture_text: bool) -> dict[str, Any]:
+def _normalize_chunk(
+    turn_id: str, index: int, chunk: Any, capture_text: bool
+) -> dict[str, Any]:
     if isinstance(chunk, str):
         return {"text": chunk} if capture_text else {}
     if not isinstance(chunk, Mapping):
@@ -69,20 +91,21 @@ def _normalize_chunk(index: int, chunk: Any, capture_text: bool) -> dict[str, An
     if not isinstance(text, str):
         raise InvalidKbRetrievalError(f"chunk {index} needs a str 'text'")
     out: dict[str, Any] = {"text": text} if capture_text else {}
-    source_id = chunk.get("source_id")
-    if source_id is not None:
-        if not isinstance(source_id, (str, int)) or isinstance(source_id, bool):
-            raise InvalidKbRetrievalError(
-                f"chunk {index} 'source_id' must be a str or int"
-            )
-        out["source_id"] = source_id
-    score = chunk.get("score")
-    if score is not None:
-        if not _is_number(score):
-            raise InvalidKbRetrievalError(
-                f"chunk {index} 'score' must be a finite number"
-            )
-        out["score"] = score
+    # An invalid optional field drops only that field, never the chunk.
+    raw_source_id = chunk.get("source_id")
+    if raw_source_id is not None:
+        source_id = _normalize_source_id(raw_source_id)
+        if source_id is None:
+            _drop_field(turn_id, index, "source_id")
+        else:
+            out["source_id"] = source_id
+    raw_score = chunk.get("score")
+    if raw_score is not None:
+        score = _finite_float(raw_score)
+        if score is None:
+            _drop_field(turn_id, index, "score")
+        else:
+            out["score"] = score
     return out
 
 
@@ -101,17 +124,20 @@ def build_kb_retrieval(
     if isinstance(chunks, (str, bytes)) or not isinstance(chunks, Sequence):
         raise InvalidKbRetrievalError("chunks must be a list")
     if query is not None and not isinstance(query, str):
-        raise InvalidKbRetrievalError("query must be a str")
+        logger.warning(
+            "record_kb_retrieval: user turn %s: dropped invalid 'query'", turn_id
+        )
+        query = None
 
     user_text = getattr(new_message, "text_content", None)
-    created_at: Any = getattr(new_message, "created_at", None)
+    created_at = _finite_float(getattr(new_message, "created_at", None))
     return KbRetrieval(
         user_turn_id=turn_id,
         user_text=user_text if isinstance(user_text, str) else None,
-        user_created_at=float(created_at) if _is_number(created_at) else None,
+        user_created_at=created_at,
         recorded_at=recorded_at,
         chunks=tuple(
-            _normalize_chunk(i, c, capture_text) for i, c in enumerate(chunks)
+            _normalize_chunk(turn_id, i, c, capture_text) for i, c in enumerate(chunks)
         ),
         query=query,
         chunk_text_omitted=not capture_text,

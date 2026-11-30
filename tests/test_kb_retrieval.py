@@ -131,10 +131,6 @@ def test_flag_off_keeps_source_id_and_score_but_no_text():
         [None],
         [{"source_id": "no text"}],
         [{"text": 5}],
-        [{"text": "x", "score": "high"}],
-        [{"text": "x", "score": True}],
-        [{"text": "x", "score": math.nan}],
-        [{"text": "x", "source_id": ["list"]}],
     ],
 )
 def test_bad_chunks_raise_invalid(chunks):
@@ -142,13 +138,62 @@ def test_bad_chunks_raise_invalid(chunks):
         record(user_msg("q", T0, id="item_q"), chunks)
 
 
-def test_bad_query_or_message_raises_invalid():
-    with pytest.raises(InvalidKbRetrievalError):
-        record(user_msg("q", T0, id="item_q"), ["x"], query=42)
+def test_message_without_id_raises_invalid():
     with pytest.raises(InvalidKbRetrievalError):
         build_kb_retrieval(
             SimpleNamespace(id=None), ["x"], None, capture_text=True, recorded_at=T0
         )
+
+
+def test_numpy_scores_and_uuid_ids_are_accepted():
+    np = pytest.importorskip("numpy")
+    doc_id = uuid4()
+    r = record(
+        user_msg("q", T0, id="item_q"),
+        [
+            {"text": "a", "source_id": doc_id, "score": np.float32(0.25)},
+            {"text": "b", "source_id": np.int64(7), "score": np.float64(0.5)},
+        ],
+    )
+    assert list(r.chunks) == [
+        {"text": "a", "source_id": str(doc_id), "score": 0.25},
+        {"text": "b", "source_id": 7, "score": 0.5},
+    ]
+    assert type(r.chunks[0]["score"]) is float
+    assert type(r.chunks[1]["source_id"]) is int
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"score": "high"},
+        {"score": True},
+        {"score": math.nan},
+        {"score": math.inf},
+        {"source_id": ["list"]},
+        {"source_id": True},
+    ],
+)
+def test_bad_optional_field_drops_only_that_field(bad, caplog):
+    field = next(iter(bad))
+    with caplog.at_level(logging.WARNING, logger="tuner.mapper"):
+        r = record(
+            user_msg("q", T0, id="item_q"),
+            [{"text": SECRET, "source_id": "d#1", "score": 0.4, **bad}, "other"],
+        )
+    kept = {"text": SECRET, "source_id": "d#1", "score": 0.4}
+    del kept[field]
+    assert list(r.chunks) == [kept, {"text": "other"}]
+    assert "item_q" in caplog.text and field in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_bad_query_drops_only_the_query(caplog):
+    with caplog.at_level(logging.WARNING, logger="tuner.mapper"):
+        r = record(user_msg("q", T0, id="item_q"), ["x"], query=42)
+    assert r.query is None
+    assert list(r.chunks) == [{"text": "x"}]
+    assert "item_q" in caplog.text
 
 
 # --- resolve_user_turn_id (preemptive fallback) ------------------------------
@@ -456,7 +501,7 @@ def test_plugin_never_raises_and_logs_ids_only(caplog):
     msg = user_msg("my card is 4111", T0, id="item_bad")
     with caplog.at_level(logging.WARNING):
         plugin.record_kb_retrieval(
-            msg, [{"text": SECRET, "score": "bad"}], query="secret query text"
+            msg, [{"content": SECRET, "score": 0.1}], query="secret query text"
         )
         plugin.record_kb_retrieval(object(), [SECRET])  # not a message at all
 
