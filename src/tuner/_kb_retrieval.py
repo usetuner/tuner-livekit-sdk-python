@@ -236,17 +236,23 @@ def insert_kb_retrievals(
     for r in retrievals:
         turn_id = resolve_user_turn_id(r, user_messages, claimed, match_window_s)
         if turn_id is None:
-            logger.warning(
-                "kb_retrieval for user turn %s matches no single user message in history "
-                "(same text within %.1fs); sending it unlinked",
-                r.user_turn_id,
-                match_window_s,
-            )
             unlinked.append(_to_segment(r, r.user_turn_id, session_start_ts))
         else:
             by_turn.setdefault(turn_id, []).append(
                 _to_segment(r, turn_id, session_start_ts)
             )
+    if unlinked:
+        logger.warning(
+            "%d kb_retrieval(s) match no single user message in history "
+            "(user turn ids: %s); sending them unlinked. Likely causes: a realtime "
+            "model whose history transcript differs from the STT message; a turn that "
+            "got no reply after on_user_turn_completed (StopResponse, scheduling "
+            "paused, or a non-interruptible speech playing); or, with preemptive "
+            "generation, no single same-text message within %.1fs",
+            len(unlinked),
+            ", ".join(seg["user_turn_id"] for seg in unlinked),
+            match_window_s,
+        )
 
     out: list[dict] = []
     for seg in segments:

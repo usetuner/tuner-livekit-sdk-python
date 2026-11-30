@@ -450,6 +450,24 @@ def test_unlinked_retrieval_warns_without_text_and_is_sent_with_original_id(capl
     assert segments[-1]["chunks"] == [{"text": SECRET}]
 
 
+def test_unlinked_retrievals_log_one_warning_per_call(caplog):
+    items = two_turn_history()
+    lost = [
+        record(user_msg(f"gone {i}", T0 + 5, id=f"item_gone_{i}"), ["x"])
+        for i in (1, 2)
+    ]
+    with caplog.at_level(logging.WARNING, logger="tuner.mapper"):
+        segments = map_history_to_segments(items, T0, kb_retrievals=lost)
+
+    warnings = [r for r in caplog.records if r.name == "tuner.mapper"]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert message.startswith("2 kb_retrieval(s)")
+    assert "item_gone_1, item_gone_2" in message
+    assert "realtime" in message and "StopResponse" in message
+    assert [s["user_turn_id"] for s in segments[-2:]] == ["item_gone_1", "item_gone_2"]
+
+
 def test_flag_off_segment_has_no_text_and_no_query():
     items = two_turn_history()
     r = record(
