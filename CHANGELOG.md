@@ -5,7 +5,7 @@ All notable changes to `tuner-livekit-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - Unreleased
+## [Unreleased]
 
 **Requires a Tuner backend that supports `kb_retrieval` segments.** Until then the backend rejects the whole call with a 422, so do not call `record_kb_retrieval` before that.
 
