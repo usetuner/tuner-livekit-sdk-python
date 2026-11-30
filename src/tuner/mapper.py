@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING, Any
 
 from livekit.agents import AgentSession
 
-from ._kb_retrieval import insert_kb_retrievals
+from ._kb_retrieval import (
+    PREEMPTIVE_MATCH_WINDOW_S,
+    insert_kb_retrievals,
+    preemptive_match_window_s,
+)
 
 if TYPE_CHECKING:
     from .collector import SessionState
@@ -40,6 +44,7 @@ def map_history_to_segments(
     session_start_ts: float = 0.0,
     lg_acc: "TunerAccumulator | None" = None,
     kb_retrievals: "Sequence[KbRetrieval] | None" = None,
+    kb_match_window_s: float = PREEMPTIVE_MATCH_WINDOW_S,
 ) -> list[dict]:
     """
     Map LiveKit ChatContext items to Tuner PublicTranscriptSegment dicts.
@@ -55,6 +60,7 @@ def map_history_to_segments(
                           with richer timing data.
         kb_retrievals:    Retrievals recorded with TunerPlugin.record_kb_retrieval.
                           Each is placed right after its user turn.
+        kb_match_window_s: Preemptive-copy match window for kb_retrievals, in seconds.
 
     Roles produced:
       - user          → ChatMessage(role="user")
@@ -170,7 +176,11 @@ def map_history_to_segments(
                 i for i in items if isinstance(i, ChatMessage) and i.role == "user"
             ]
             segments = insert_kb_retrievals(
-                segments, kb_retrievals, user_messages, session_start_ts
+                segments,
+                kb_retrievals,
+                user_messages,
+                session_start_ts,
+                kb_match_window_s,
             )
         except Exception as exc:
             # KB segments are optional; never lose the rest of the call over them.
@@ -260,6 +270,7 @@ def to_create_call_request(
         session_start_ts=state.start_timestamp,
         lg_acc=lg_acc,
         kb_retrievals=kb_retrievals,
+        kb_match_window_s=preemptive_match_window_s(session),
     )
     plain_transcript = build_plain_transcript(history_items)
 

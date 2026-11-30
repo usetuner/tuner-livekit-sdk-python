@@ -31,8 +31,10 @@ class KbChunk(_KbChunkOptional):
 
 
 # livekit-agents creates the preemptive user message when the final transcript arrives and
-# new_message at end of turn, so they differ by the endpointing delay (default max 3.0 s).
+# new_message at end of turn, so they differ by up to the max endpointing delay (default
+# 3.0 s). The window is that delay plus a margin, and never less than this default.
 PREEMPTIVE_MATCH_WINDOW_S = 5.0
+_MATCH_WINDOW_MARGIN_S = 2.0
 
 
 class InvalidKbRetrievalError(ValueError):
@@ -144,16 +146,38 @@ def build_kb_retrieval(
     )
 
 
+def preemptive_match_window_s(session: Any) -> float:
+    """Fallback match window for ``session``, read from its public ``options``.
+
+    Session-level max endpointing delay plus a margin, never less than
+    PREEMPTIVE_MATCH_WINDOW_S; that default when the option cannot be read.
+    """
+    try:
+        options = session.options
+        endpointing = getattr(options, "endpointing", None)  # livekit-agents >= 1.5
+        if isinstance(endpointing, Mapping):
+            max_delay = endpointing.get("max_delay")
+        else:
+            max_delay = getattr(options, "max_endpointing_delay", None)
+    except Exception:
+        return PREEMPTIVE_MATCH_WINDOW_S
+    delay = _finite_float(max_delay)
+    if delay is None:
+        return PREEMPTIVE_MATCH_WINDOW_S
+    return max(PREEMPTIVE_MATCH_WINDOW_S, delay + _MATCH_WINDOW_MARGIN_S)
+
+
 def resolve_user_turn_id(
     retrieval: KbRetrieval,
     user_messages: Sequence[Any],
     claimed_ids: frozenset[str] = frozenset(),
+    window_s: float = PREEMPTIVE_MATCH_WINDOW_S,
 ) -> str | None:
     """Id of the history user message this retrieval belongs to, or None.
 
     With preemptive generation, history can keep a copy of the user message with a
     different id but identical text. Fall back to that copy only when exactly one
-    unclaimed message has the same text within PREEMPTIVE_MATCH_WINDOW_S.
+    unclaimed message has the same text within ``window_s``.
     """
     if any(m.id == retrieval.user_turn_id for m in user_messages):
         return retrieval.user_turn_id
@@ -170,7 +194,7 @@ def resolve_user_turn_id(
         if m.text_content == retrieval.user_text
         and m.id not in claimed_ids
         and m.created_at is not None
-        and abs(m.created_at - at) <= PREEMPTIVE_MATCH_WINDOW_S
+        and abs(m.created_at - at) <= window_s
     ]
     return candidates[0].id if len(candidates) == 1 else None
 
@@ -196,6 +220,7 @@ def insert_kb_retrievals(
     retrievals: Sequence[KbRetrieval],
     user_messages: Sequence[Any],
     session_start_ts: float,
+    match_window_s: float = PREEMPTIVE_MATCH_WINDOW_S,
 ) -> list[dict]:
     """Place each retrieval right after its user turn, in recorded order.
 
@@ -209,13 +234,13 @@ def insert_kb_retrievals(
     by_turn: dict[str, list[dict]] = {}
     unlinked: list[dict] = []
     for r in retrievals:
-        turn_id = resolve_user_turn_id(r, user_messages, claimed)
+        turn_id = resolve_user_turn_id(r, user_messages, claimed, match_window_s)
         if turn_id is None:
             logger.warning(
                 "kb_retrieval for user turn %s matches no single user message in history "
                 "(same text within %.1fs); sending it unlinked",
                 r.user_turn_id,
-                PREEMPTIVE_MATCH_WINDOW_S,
+                match_window_s,
             )
             unlinked.append(_to_segment(r, r.user_turn_id, session_start_ts))
         else:
@@ -228,9 +253,8 @@ def insert_kb_retrievals(
         out.append(seg)
         if seg.get("role") == "user":
             out.extend(by_turn.pop(str(seg.get("id")), []))
-    for (
-        leftover
-    ) in by_turn.values():  # user turn in history but not mapped (e.g. skipped)
+    # User turn in history but not mapped (e.g. skipped).
+    for leftover in by_turn.values():
         out.extend(leftover)
     out.extend(unlinked)
     return out

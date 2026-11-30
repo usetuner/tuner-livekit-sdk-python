@@ -19,6 +19,7 @@ from tuner.config import TunerConfig
 from tuner._kb_retrieval import (
     InvalidKbRetrievalError,
     build_kb_retrieval,
+    preemptive_match_window_s,
     resolve_user_turn_id,
 )
 from tuner.mapper import map_history_to_segments, to_create_call_request
@@ -260,6 +261,34 @@ def test_two_candidates_in_window_is_ambiguous():
 def test_unresolvable_returns_none():
     r = record(user_msg("never said", T0, id="item_gone"), ["x"])
     assert resolve_user_turn_id(r, two_turn_history()[::2]) is None
+
+
+def test_match_window_follows_session_max_endpointing_delay():
+    from livekit.agents import AgentSession
+
+    class Broken:
+        @property
+        def options(self):
+            raise RuntimeError("no options")
+
+    def opts(**kw):
+        return SimpleNamespace(options=SimpleNamespace(**kw))
+
+    assert preemptive_match_window_s(AgentSession()) == 5.0  # default max delay 3.0 s
+    assert preemptive_match_window_s(opts(endpointing={"max_delay": 8.0})) == 10.0
+    assert (
+        preemptive_match_window_s(opts(max_endpointing_delay=6.0)) == 8.0
+    )  # 1.4 layout
+    assert preemptive_match_window_s(opts(endpointing={"max_delay": 1.0})) == 5.0
+    assert preemptive_match_window_s(opts(endpointing={})) == 5.0
+    assert preemptive_match_window_s(Broken()) == 5.0
+
+
+def test_wider_window_links_a_late_end_of_turn():
+    hist = user_msg("yes", T0 + 1, id="item_hist")
+    late = record(user_msg("yes", T0 + 8, id="item_new"), ["x"])
+    assert resolve_user_turn_id(late, [hist]) is None
+    assert resolve_user_turn_id(late, [hist], window_s=10.0) == "item_hist"
 
 
 # --- mapper placement --------------------------------------------------------
