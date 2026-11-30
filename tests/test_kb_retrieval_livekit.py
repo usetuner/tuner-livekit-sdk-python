@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import inspect
 import json
 import time
 from pathlib import Path
@@ -31,6 +32,13 @@ KB = {
     for seg in FIXTURE["transcript_with_tool_calls"]
     if seg["role"] == "kb_retrieval"
 }
+
+
+def preemptive_kwargs(enabled: bool) -> dict:
+    params = inspect.signature(AgentSession.__init__).parameters
+    if "turn_handling" in params:  # livekit-agents >= 1.5
+        return {"turn_handling": {"preemptive_generation": {"enabled": enabled}}}
+    return {"preemptive_generation": enabled}
 
 
 def end_of_turn_info(text: str, now: float):
@@ -137,9 +145,7 @@ async def run_turns(
     *, with_plugin: bool, preemptive: bool, modify_turn_ctx: bool = True
 ):
     fake = FakeLLM()
-    session = AgentSession(
-        llm=fake, turn_handling={"preemptive_generation": {"enabled": preemptive}}
-    )
+    session = AgentSession(llm=fake, **preemptive_kwargs(preemptive))
     plugin = make_plugin(session) if with_plugin else None
     agent = RagAgent(plugin, modify_turn_ctx)
     await session.start(agent, record=False)
