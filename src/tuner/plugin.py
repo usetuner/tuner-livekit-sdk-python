@@ -36,7 +36,6 @@ try:
     from tuner_langchain.graph_wrapper import wrap_chain as _lg_wrap_chain
     from tuner_langchain.graph_wrapper import wrap_graph as _lg_wrap_graph
     from ._langchain_stream_filter import _ToolMessageFilter
-
     _LANGCHAIN_AVAILABLE = True
 except ImportError:
     logger.warning(
@@ -286,9 +285,7 @@ class TunerPlugin:
             return
         headers = dict(sip_headers or {})
         # Only the correlation header from ``info``; other carrier headers can hold caller PII.
-        if info is not None and not any(
-            k.lower() == "x-correlation-id" for k in headers
-        ):
+        if info is not None and not any(k.lower() == "x-correlation-id" for k in headers):
             headers["X-Correlation-Id"] = info.raw_correlation_id or ""
         for name, value in list(headers.items()):
             if name.lower() == "x-correlation-id":
