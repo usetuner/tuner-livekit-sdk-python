@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import logging
 import time
+import weakref
 from typing import TYPE_CHECKING, Any, Callable
 
 from .client import submit_call
@@ -45,6 +46,11 @@ except ImportError:
 
 
 _RECORDING_URL_PLACEHOLDER = "pending"
+
+# Weak both ways: the plugin holds its session, so a strong value would keep the key alive.
+_PLUGINS_BY_SESSION: weakref.WeakKeyDictionary[Any, weakref.ref[TunerPlugin]] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 async def _default_recording_url_resolver(room_name: str, job_id: str) -> str:
@@ -143,6 +149,8 @@ class TunerPlugin:
         self._lg_accumulator: TunerAccumulator | None = None
         self._kb_retrievals: list[KbRetrieval] = []
 
+        self._register_for_session(session)
+
         if not enabled:
             logger.debug("TunerPlugin is disabled; no data will be sent to Tuner")
             return
@@ -178,6 +186,35 @@ class TunerPlugin:
             self._config.workspace_id,
             self._config.agent_id,
         )
+
+    @classmethod
+    def from_session(cls, session: "AgentSession") -> TunerPlugin | None:
+        """Return the TunerPlugin created for ``session``, or None if there is none.
+
+        Use it where the plugin is not in scope, e.g. ``TunerPlugin.from_session(self.session)``
+        inside an ``Agent`` or ``context.session`` in a tool. If several plugins were
+        created for one session, the latest one wins (with a warning). A disabled or
+        misconfigured plugin is returned while you hold a reference to it, and its
+        ``record_kb_retrieval`` does nothing. After shutdown the plugin is still
+        returned; late calls are not sent.
+        """
+        try:
+            ref = _PLUGINS_BY_SESSION.get(session)
+        except TypeError:  # not hashable or not weak-referenceable
+            return None
+        return ref() if ref is not None else None
+
+    def _register_for_session(self, session: "AgentSession") -> None:
+        try:
+            previous = _PLUGINS_BY_SESSION.get(session)
+            if previous is not None and previous() is not None:
+                logger.warning(
+                    "A TunerPlugin already exists for this session; "
+                    "TunerPlugin.from_session will return the new one"
+                )
+            _PLUGINS_BY_SESSION[session] = weakref.ref(self)
+        except TypeError:  # not hashable or not weak-referenceable
+            logger.debug("TunerPlugin.from_session is unavailable for this session")
 
     def _setup_trace_forwarding(self) -> None:
         """Send this session's OTel spans to Tuner, tagged with the call id (ENG-1233).

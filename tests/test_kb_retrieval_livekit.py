@@ -95,10 +95,16 @@ class FakeLLM(llm.LLM):
 
 
 class RagAgent(Agent):
-    def __init__(self, plugin: TunerPlugin | None, modify_turn_ctx: bool) -> None:
+    def __init__(
+        self,
+        plugin: TunerPlugin | None,
+        modify_turn_ctx: bool,
+        from_session: bool = False,
+    ) -> None:
         super().__init__(instructions="You are a support agent.")
         self.plugin = plugin
         self.modify_turn_ctx = modify_turn_ctx
+        self.from_session = from_session
         self.new_message_ids: list[str] = []
 
     async def on_user_turn_completed(
@@ -112,8 +118,11 @@ class RagAgent(Agent):
                 role="assistant",
                 content="Context:\n" + "\n".join(c["text"] for c in chunks),
             )
-        if self.plugin is not None:
-            self.plugin.record_kb_retrieval(new_message, chunks, query=query)
+        plugin = (
+            TunerPlugin.from_session(self.session) if self.from_session else self.plugin
+        )
+        if plugin is not None:
+            plugin.record_kb_retrieval(new_message, chunks, query=query)
 
 
 class _Room:
@@ -142,12 +151,16 @@ def make_plugin(session: AgentSession) -> TunerPlugin:
 
 
 async def run_turns(
-    *, with_plugin: bool, preemptive: bool, modify_turn_ctx: bool = True
+    *,
+    with_plugin: bool,
+    preemptive: bool,
+    modify_turn_ctx: bool = True,
+    from_session: bool = False,
 ):
     fake = FakeLLM()
     session = AgentSession(llm=fake, **preemptive_kwargs(preemptive))
     plugin = make_plugin(session) if with_plugin else None
-    agent = RagAgent(plugin, modify_turn_ctx)
+    agent = RagAgent(None if from_session else plugin, modify_turn_ctx, from_session)
     await session.start(agent, record=False)
     act = session._activity
     for text in TURNS:
@@ -298,3 +311,66 @@ async def test_kb_insertion_failure_still_sends_the_call(monkeypatch, caplog):
         "agent",
     ]
     assert "Failed to add 2 kb_retrieval segment(s) (RuntimeError)" in caplog.text
+
+
+def test_from_session_returns_the_plugin_for_its_session():
+    session, other = AgentSession(), AgentSession()
+    plugin = make_plugin(session)
+
+    assert TunerPlugin.from_session(session) is plugin
+    assert TunerPlugin.from_session(other) is None
+
+
+def test_from_session_works_when_the_caller_drops_the_plugin():
+    import gc
+
+    # Like a real JobContext, the ctx keeps the shutdown callback and so the plugin.
+    callbacks: list = []
+    ctx = SimpleNamespace(
+        room=_Room(),
+        job=SimpleNamespace(id="AJ_kb"),
+        add_shutdown_callback=callbacks.append,
+    )
+    session = AgentSession()
+    TunerPlugin(
+        session, ctx, api_key="k", workspace_id=1, agent_id="a", forward_traces=False
+    )
+    gc.collect()
+
+    assert isinstance(TunerPlugin.from_session(session), TunerPlugin)
+
+
+def test_from_session_returns_latest_plugin_and_forgets_dead_sessions():
+    import gc
+
+    session = AgentSession()
+    make_plugin(session)
+    latest = make_plugin(session)
+    assert TunerPlugin.from_session(session) is latest
+
+    del session, latest
+    gc.collect()
+    assert len(plugin_module._PLUGINS_BY_SESSION) == 0
+
+
+@pytest.mark.parametrize("preemptive", [False, True])
+async def test_agent_finds_plugin_from_self_session(preemptive, monkeypatch):
+    session, plugin, agent, _ = await run_turns(
+        with_plugin=True, preemptive=preemptive, from_session=True
+    )
+    assert agent.plugin is None
+    payload = await submitted_payload(session, plugin, monkeypatch)
+
+    retrievals = [
+        s for s in payload["transcript_with_tool_calls"] if s["role"] == "kb_retrieval"
+    ]
+    assert [r["query"] for r in retrievals] == TURNS
+
+
+async def test_agent_without_plugin_gets_none_from_self_session():
+    session, _, agent, fake = await run_turns(
+        with_plugin=False, preemptive=False, from_session=True
+    )
+    await session.aclose()
+    assert len(agent.new_message_ids) == 2
+    assert len(fake.calls) == 2

@@ -329,9 +329,8 @@ from tuner import TunerPlugin
 
 
 class RagAgent(Agent):
-    def __init__(self, plugin: TunerPlugin) -> None:
+    def __init__(self) -> None:
         super().__init__(instructions="You are a support agent.")
-        self.plugin = plugin
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -344,12 +343,16 @@ class RagAgent(Agent):
             role="assistant",
             content="Context:\n" + "\n".join(c["text"] for c in chunks),
         )
-        self.plugin.record_kb_retrieval(new_message, chunks, query=query)
+        plugin = TunerPlugin.from_session(self.session)
+        if plugin is not None:
+            plugin.record_kb_retrieval(new_message, chunks, query=query)
 
 
-plugin = TunerPlugin(session, ctx)
-await session.start(agent=RagAgent(plugin), room=ctx.room)
+TunerPlugin(session, ctx)
+await session.start(agent=RagAgent(), room=ctx.room)
 ```
+
+- `TunerPlugin.from_session(session)` returns the plugin created for that session, or `None` if there is none, so the agent does not need the plugin passed in. In a tool, use `context.session` from `RunContext`. If several plugins are created for one session, the latest wins and a warning is logged. A disabled or misconfigured plugin may not be returned; it would not send anything anyway.
 
 - `chunks` is a list of strings, or of `KbChunk` dicts (`from tuner import KbChunk`) with `text` and optional `source_id` and `score`. Pass `[]` when the retrieval ran and found nothing.
 - `query` is optional and keyword-only. Several calls for one turn are fine; they are kept in call order.
