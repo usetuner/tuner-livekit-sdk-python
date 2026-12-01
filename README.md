@@ -352,8 +352,9 @@ TunerPlugin(session, ctx)
 await session.start(agent=RagAgent(), room=ctx.room)
 ```
 
-- `TunerPlugin.from_session(session)` returns the plugin created for that session, or `None` if there is none, so the agent does not need the plugin passed in. In a tool, use `context.session` from `RunContext`. If several plugins are created for one session, the latest wins and a warning is logged. A disabled or misconfigured plugin may not be returned; it would not send anything anyway.
+- `TunerPlugin.from_session(session)` returns the plugin created for that session, or `None` if there is none, so the agent does not need the plugin passed in. If several plugins are created for one session, the latest wins and a warning is logged. A disabled or misconfigured plugin may not be returned; it would not send anything anyway.
 
+- Do not call `record_kb_retrieval` for RAG done inside a function tool. The tool call and its output are already in `session.history` and sent as tool entries, so calling it would send the same chunks twice.
 - `chunks` is a list of strings, or of `KbChunk` dicts (`from tuner import KbChunk`) with `text` and optional `source_id` and `score`. Pass `[]` when the retrieval ran and found nothing.
 - `query` is optional and keyword-only. Several calls for one turn are fine; they are kept in call order.
 - The call only copies its inputs. It never changes `new_message` or `turn_ctx`, so what the LLM receives is the same with or without it.

@@ -191,7 +191,7 @@ class TunerPlugin:
         """Return the TunerPlugin created for ``session``, or None if there is none.
 
         Use it where the plugin is not in scope, e.g. ``TunerPlugin.from_session(self.session)``
-        inside an ``Agent`` or ``context.session`` in a tool. If several plugins were
+        inside an ``Agent``. If several plugins were
         created for one session, the latest one wins (with a warning). A disabled or
         misconfigured plugin is returned while you hold a reference to it, and its
         ``record_kb_retrieval`` does nothing. After shutdown the plugin is still
@@ -316,6 +316,7 @@ class TunerPlugin:
         """Record the KB chunks retrieved for a user turn, so Tuner's evals can see them.
 
         Call it from ``Agent.on_user_turn_completed`` with the ``new_message`` you got.
+        Not for RAG inside a function tool: its call and output are already sent.
         ``chunks`` is a list of strings or of ``KbChunk`` dicts (``text`` and optional
         ``source_id`` and ``score``); ``[]`` means the retrieval ran and found nothing.
         It only copies its inputs: it never changes ``new_message`` or ``turn_ctx``,
