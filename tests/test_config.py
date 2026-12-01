@@ -113,10 +113,16 @@ def test_capture_kb_chunk_text_defaults_on(monkeypatch):
     _base_env(monkeypatch)
     monkeypatch.delenv("TUNER_CAPTURE_KB_CHUNK_TEXT", raising=False)
     assert TunerConfig.from_env().capture_kb_chunk_text is True
-    assert TunerConfig(api_key="k", workspace_id=1, agent_id="a").capture_kb_chunk_text is True
+    assert (
+        TunerConfig(api_key="k", workspace_id=1, agent_id="a").capture_kb_chunk_text
+        is True
+    )
 
 
-@pytest.mark.parametrize("value,expected", [("false", False), ("0", False), ("OFF", False), ("true", True), ("1", True)])
+@pytest.mark.parametrize(
+    "value,expected",
+    [("false", False), ("0", False), ("OFF", False), ("true", True), ("1", True)],
+)
 def test_capture_kb_chunk_text_from_env(monkeypatch, value, expected):
     _base_env(monkeypatch)
     monkeypatch.setenv("TUNER_CAPTURE_KB_CHUNK_TEXT", value)
@@ -126,7 +132,9 @@ def test_capture_kb_chunk_text_from_env(monkeypatch, value, expected):
 def test_capture_kb_chunk_text_explicit_wins_over_env(monkeypatch):
     _base_env(monkeypatch)
     monkeypatch.setenv("TUNER_CAPTURE_KB_CHUNK_TEXT", "true")
-    assert TunerConfig.from_env(capture_kb_chunk_text=False).capture_kb_chunk_text is False
+    assert (
+        TunerConfig.from_env(capture_kb_chunk_text=False).capture_kb_chunk_text is False
+    )
 
 
 def test_capture_kb_chunk_text_invalid_env_warns_and_omits_text(monkeypatch, caplog):
