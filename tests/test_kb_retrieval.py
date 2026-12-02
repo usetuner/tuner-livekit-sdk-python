@@ -263,7 +263,7 @@ def test_unresolvable_returns_none():
     assert resolve_user_turn_id(r, two_turn_history()[::2]) is None
 
 
-def test_match_window_follows_session_max_endpointing_delay():
+async def test_match_window_follows_session_max_endpointing_delay():
     from livekit.agents import AgentSession
 
     class Broken:

@@ -313,7 +313,7 @@ async def test_kb_insertion_failure_still_sends_the_call(monkeypatch, caplog):
     assert "Failed to add 2 kb_retrieval segment(s) (RuntimeError)" in caplog.text
 
 
-def test_from_session_returns_the_plugin_for_its_session():
+async def test_from_session_returns_the_plugin_for_its_session():
     session, other = AgentSession(), AgentSession()
     plugin = make_plugin(session)
 
@@ -321,7 +321,7 @@ def test_from_session_returns_the_plugin_for_its_session():
     assert TunerPlugin.from_session(other) is None
 
 
-def test_from_session_works_when_the_caller_drops_the_plugin():
+async def test_from_session_works_when_the_caller_drops_the_plugin():
     import gc
 
     # Like a real JobContext, the ctx keeps the shutdown callback and so the plugin.
@@ -340,7 +340,7 @@ def test_from_session_works_when_the_caller_drops_the_plugin():
     assert isinstance(TunerPlugin.from_session(session), TunerPlugin)
 
 
-def test_from_session_returns_latest_plugin_and_forgets_dead_sessions():
+async def test_from_session_returns_latest_plugin_and_forgets_dead_sessions():
     import gc
 
     session = AgentSession()
