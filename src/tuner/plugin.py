@@ -11,10 +11,12 @@ from .client import submit_call
 from .collector import DisconnectReason, SessionState
 from .config import TunerConfig
 from ._kb_retrieval import (
+    MAX_RETRIEVALS_PER_SESSION,
     InvalidKbRetrievalError,
     KbChunk,
     KbRetrieval,
     build_kb_retrieval,
+    warn_once,
 )
 from .tracing import setup_call_tracing
 from .mapper import to_create_call_request
@@ -147,6 +149,7 @@ class TunerPlugin:
         self._config: TunerConfig | None = None
         self._lg_accumulator: TunerAccumulator | None = None
         self._kb_retrievals: list[KbRetrieval] = []
+        self._kb_warned: set[str] = set()
 
         self._register_for_session(session)
 
@@ -324,6 +327,16 @@ class TunerPlugin:
         """
         if self._config is None:
             return
+        if len(self._kb_retrievals) >= MAX_RETRIEVALS_PER_SESSION:
+            warn_once(
+                self._kb_warned,
+                "retrievals",
+                "record_kb_retrieval: dropped retrieval for user turn %s: "
+                "session already has %d retrievals",
+                _message_id(new_message),
+                MAX_RETRIEVALS_PER_SESSION,
+            )
+            return
         try:
             self._kb_retrievals.append(
                 build_kb_retrieval(
@@ -332,6 +345,7 @@ class TunerPlugin:
                     query,
                     capture_text=self._config.capture_kb_chunk_text,
                     recorded_at=time.time(),
+                    warned=self._kb_warned,
                 )
             )
         except Exception as exc:

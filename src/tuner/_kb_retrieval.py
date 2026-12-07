@@ -37,6 +37,13 @@ class KbChunk(_KbChunkOptional):
 PREEMPTIVE_MATCH_WINDOW_S = 5.0
 _MATCH_WINDOW_MARGIN_S = 2.0
 
+# Caps keep the shutdown POST bounded; past them data is dropped or cut, with one warning
+# per kind per session.
+MAX_CHUNKS_PER_RETRIEVAL = 20
+MAX_CHUNK_TEXT_CHARS = 8000
+MAX_QUERY_CHARS = 2000
+MAX_RETRIEVALS_PER_SESSION = 500
+
 
 class InvalidKbRetrievalError(ValueError):
     """Raised for unusable record_kb_retrieval input. Messages never include input values."""
@@ -83,17 +90,43 @@ def _drop_field(turn_id: str, index: int, field: str) -> None:
     )
 
 
+def warn_once(warned: set[str], kind: str, msg: str, *args: Any) -> None:
+    """Log ``msg`` only the first time ``kind`` is seen in ``warned``."""
+    if kind not in warned:
+        warned.add(kind)
+        logger.warning(msg + " (logged once per session)", *args)
+
+
+def _cap_text(turn_id: str, index: int, text: str, warned: set[str]) -> str:
+    if len(text) <= MAX_CHUNK_TEXT_CHARS:
+        return text
+    warn_once(
+        warned,
+        "chunk_text",
+        "record_kb_retrieval: user turn %s chunk %d: text cut from %d to %d chars",
+        turn_id,
+        index,
+        len(text),
+        MAX_CHUNK_TEXT_CHARS,
+    )
+    return text[:MAX_CHUNK_TEXT_CHARS]
+
+
 def _normalize_chunk(
-    turn_id: str, index: int, chunk: Any, capture_text: bool
+    turn_id: str, index: int, chunk: Any, capture_text: bool, warned: set[str]
 ) -> dict[str, Any]:
     if isinstance(chunk, str):
-        return {"text": chunk} if capture_text else {}
+        return (
+            {"text": _cap_text(turn_id, index, chunk, warned)} if capture_text else {}
+        )
     if not isinstance(chunk, Mapping):
         raise InvalidKbRetrievalError(f"chunk {index} must be a str or a dict")
     text = chunk.get("text")
     if not isinstance(text, str):
         raise InvalidKbRetrievalError(f"chunk {index} needs a str 'text'")
-    out: dict[str, Any] = {"text": text} if capture_text else {}
+    out: dict[str, Any] = (
+        {"text": _cap_text(turn_id, index, text, warned)} if capture_text else {}
+    )
     # An invalid optional field drops only that field, never the chunk.
     raw_source_id = chunk.get("source_id")
     if raw_source_id is not None:
@@ -119,8 +152,14 @@ def build_kb_retrieval(
     *,
     capture_text: bool,
     recorded_at: float,
+    warned: set[str] | None = None,
 ) -> KbRetrieval:
-    """Copy what the customer passed into a KbRetrieval. Reads ``new_message`` only."""
+    """Copy what the customer passed into a KbRetrieval. Reads ``new_message`` only.
+
+    ``warned`` holds the cap kinds already logged this session.
+    """
+    if warned is None:
+        warned = set()
     turn_id = getattr(new_message, "id", None)
     if not isinstance(turn_id, str) or not turn_id:
         raise InvalidKbRetrievalError("new_message has no id")
@@ -131,6 +170,26 @@ def build_kb_retrieval(
             "record_kb_retrieval: user turn %s: dropped invalid 'query'", turn_id
         )
         query = None
+    if len(chunks) > MAX_CHUNKS_PER_RETRIEVAL:
+        warn_once(
+            warned,
+            "chunks",
+            "record_kb_retrieval: user turn %s: kept %d of %d chunks",
+            turn_id,
+            MAX_CHUNKS_PER_RETRIEVAL,
+            len(chunks),
+        )
+        chunks = chunks[:MAX_CHUNKS_PER_RETRIEVAL]
+    if capture_text and query is not None and len(query) > MAX_QUERY_CHARS:
+        warn_once(
+            warned,
+            "query",
+            "record_kb_retrieval: user turn %s: query cut from %d to %d chars",
+            turn_id,
+            len(query),
+            MAX_QUERY_CHARS,
+        )
+        query = query[:MAX_QUERY_CHARS]
 
     user_text = getattr(new_message, "text_content", None)
     created_at = _finite_float(getattr(new_message, "created_at", None))
@@ -140,7 +199,8 @@ def build_kb_retrieval(
         user_created_at=created_at,
         recorded_at=recorded_at,
         chunks=tuple(
-            _normalize_chunk(turn_id, i, c, capture_text) for i, c in enumerate(chunks)
+            _normalize_chunk(turn_id, i, c, capture_text, warned)
+            for i, c in enumerate(chunks)
         ),
         query=query if capture_text else None,  # the query is user text too
         chunk_text_omitted=not capture_text,

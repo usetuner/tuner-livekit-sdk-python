@@ -17,6 +17,10 @@ from livekit.agents.llm.chat_context import (
 from tuner.collector import SessionState
 from tuner.config import TunerConfig
 from tuner._kb_retrieval import (
+    MAX_CHUNK_TEXT_CHARS,
+    MAX_CHUNKS_PER_RETRIEVAL,
+    MAX_QUERY_CHARS,
+    MAX_RETRIEVALS_PER_SESSION,
     InvalidKbRetrievalError,
     build_kb_retrieval,
     preemptive_match_window_s,
@@ -585,6 +589,51 @@ def test_plugin_flag_off_and_disabled_plugin():
     disabled = make_plugin(enabled=False)
     disabled.record_kb_retrieval(user_msg("q", T0, id="item_q"), [SECRET])
     assert disabled._kb_retrievals == []
+
+
+def _kb_warnings(caplog):
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.name.startswith("tuner")
+    ]
+
+
+def test_caps_cut_chunks_text_and_query_and_warn_once_without_text(caplog):
+    plugin = make_plugin()
+    msg = user_msg("q", T0, id="item_q")
+    long_text = "s" * (MAX_CHUNK_TEXT_CHARS + 5)
+    chunks = [long_text, {"text": long_text, "score": 0.5}] + ["c"] * (
+        MAX_CHUNKS_PER_RETRIEVAL + 3
+    )
+    long_query = "z" * (MAX_QUERY_CHARS + 5)
+    with caplog.at_level(logging.WARNING):
+        plugin.record_kb_retrieval(msg, chunks, query=long_query)
+        plugin.record_kb_retrieval(msg, chunks, query=long_query)
+
+    for r in plugin._kb_retrievals:
+        assert len(r.chunks) == MAX_CHUNKS_PER_RETRIEVAL
+        assert len(r.chunks[0]["text"]) == MAX_CHUNK_TEXT_CHARS
+        assert r.chunks[1] == {"text": "s" * MAX_CHUNK_TEXT_CHARS, "score": 0.5}
+        assert r.query == "z" * MAX_QUERY_CHARS
+    warnings = _kb_warnings(caplog)
+    assert len(warnings) == 3  # chunks, query, chunk text: once each over two calls
+    assert all("item_q" in w for w in warnings)
+    assert "sss" not in caplog.text and "zzz" not in caplog.text
+
+
+def test_retrievals_per_session_cap_drops_later_ones_and_warns_once(caplog):
+    plugin = make_plugin()
+    msg = user_msg(SECRET, T0, id="item_q")
+    with caplog.at_level(logging.WARNING):
+        for _ in range(MAX_RETRIEVALS_PER_SESSION + 3):
+            plugin.record_kb_retrieval(msg, [SECRET], query="secret query text")
+
+    assert len(plugin._kb_retrievals) == MAX_RETRIEVALS_PER_SESSION
+    warnings = _kb_warnings(caplog)
+    assert len(warnings) == 1
+    assert str(MAX_RETRIEVALS_PER_SESSION) in warnings[0]
+    assert SECRET not in caplog.text and "secret query text" not in caplog.text
 
 
 def test_to_create_call_request_includes_retrievals():
