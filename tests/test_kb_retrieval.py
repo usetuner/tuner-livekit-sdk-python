@@ -247,6 +247,21 @@ def test_exact_id_claimed_turn_is_skipped_by_fallback():
     assert segments[-1]["chunks"] == [{"text": "b"}]
 
 
+def test_fallback_matches_never_stack_on_one_message():
+    # two "yes" turns, both preemptive (ids not in history); only one reached history
+    yes_hist = user_msg("yes", T0 + 1, id="item_hist_1")
+    items = [yes_hist, agent_msg("Great.", T0 + 2)]
+    first = record(user_msg("yes", T0 + 1.2, id="item_new_1"), ["a"])
+    second = record(user_msg("yes", T0 + 3, id="item_new_2"), ["b"])
+
+    segments = map_history_to_segments(items, T0, kb_retrievals=[first, second])
+
+    kb = [s for s in segments if s["role"] == "kb_retrieval"]
+    assert [s["user_turn_id"] for s in kb] == ["item_hist_1", "item_new_2"]
+    assert segments[1]["chunks"] == [{"text": "a"}]
+    assert segments[-1]["chunks"] == [{"text": "b"}]
+
+
 def test_two_candidates_in_window_is_ambiguous():
     a = user_msg("yes", T0 + 1, id="item_a")
     b = user_msg("yes", T0 + 2, id="item_b")

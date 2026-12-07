@@ -9,6 +9,7 @@ import logging
 import math
 import numbers
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any, TypedDict
 from uuid import UUID
@@ -170,7 +171,7 @@ def preemptive_match_window_s(session: Any) -> float:
 def resolve_user_turn_id(
     retrieval: KbRetrieval,
     user_messages: Sequence[Any],
-    claimed_ids: frozenset[str] = frozenset(),
+    claimed_ids: AbstractSet[str] = frozenset(),
     window_s: float = PREEMPTIVE_MATCH_WINDOW_S,
 ) -> str | None:
     """Id of the history user message this retrieval belongs to, or None.
@@ -228,9 +229,7 @@ def insert_kb_retrievals(
     Unlinked retrievals go at the end with their original id (the backend flags them).
     """
     history_ids = {m.id for m in user_messages}
-    claimed = frozenset(
-        r.user_turn_id for r in retrievals if r.user_turn_id in history_ids
-    )
+    claimed = {r.user_turn_id for r in retrievals if r.user_turn_id in history_ids}
     by_turn: dict[str, list[dict]] = {}
     unlinked: list[dict] = []
     for r in retrievals:
@@ -238,6 +237,7 @@ def insert_kb_retrievals(
         if turn_id is None:
             unlinked.append(_to_segment(r, r.user_turn_id, session_start_ts))
         else:
+            claimed.add(turn_id)  # a fallback match must not be reused by a later one
             by_turn.setdefault(turn_id, []).append(
                 _to_segment(r, turn_id, session_start_ts)
             )
