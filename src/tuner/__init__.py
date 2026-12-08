@@ -15,6 +15,7 @@ Set env vars:
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any
 
+from ._kb_retrieval import KbChunk
 from .config import TunerConfig
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ try:
 except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
-__all__ = ["TunerPlugin", "TunerConfig", "__version__"]
+__all__ = ["TunerPlugin", "TunerConfig", "KbChunk", "__version__"]
 
 
 def __getattr__(name: str) -> Any:
