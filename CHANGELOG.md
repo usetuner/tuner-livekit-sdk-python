@@ -5,6 +5,12 @@ All notable changes to `tuner-livekit-sdk` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Support for livekit-agents 2.0, tested with 2.0.0b3. `from tuner import TunerPlugin` failed there with an `ImportError`, because 2.0 removed `UsageCollector` and `UsageSummary`. Usage now comes from `session.usage`, and a `cost_calculator` gets the same fields as on 1.x. Traces are not forwarded on 2.0 yet.
+
 ## [0.2.0] - 2026-12-08
 
 **Requires a Tuner backend that supports `kb_retrieval` segments.** Until then the backend rejects the whole call with a 422, so do not call `record_kb_retrieval` before that.

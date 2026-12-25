@@ -15,6 +15,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+pytest.importorskip(
+    "livekit.agents.voice.audio_recognition",
+    reason="drives internals that livekit-agents 2.0 no longer has",
+)
+
 from livekit.agents import Agent, AgentSession, llm
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS
 from livekit.agents.voice import audio_recognition as ar

@@ -5,7 +5,14 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 from enum import Enum
 
-from livekit.agents.metrics import UsageCollector, UsageSummary
+try:
+    from livekit.agents.metrics import UsageCollector, UsageSummary
+
+    HAS_METRICS_EVENT = True
+except ImportError:  # livekit-agents >= 2.0: the totals are in session.usage
+    from ._usage import UsageCollector, UsageSummary
+
+    HAS_METRICS_EVENT = False
 
 
 class DisconnectReason(str, Enum):
@@ -33,7 +40,7 @@ class SessionState:
     _usage_collector: UsageCollector = field(default_factory=UsageCollector, repr=False)
 
     def record_metrics(self, metrics: Any) -> None:
-        """Feed an AgentMetrics event into the usage collector."""
+        """Feed the usage collector: one AgentMetrics event, or session.usage on 2.0."""
         self._usage_collector.collect(metrics)
 
     def record_close(self, error: Optional[Exception]) -> None:

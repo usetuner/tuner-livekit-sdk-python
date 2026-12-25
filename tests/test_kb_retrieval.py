@@ -283,7 +283,7 @@ def test_unresolvable_returns_none():
 
 
 async def test_match_window_follows_session_max_endpointing_delay():
-    from livekit.agents import AgentSession
+    from livekit_compat import AgentSession
 
     class Broken:
         @property
@@ -639,7 +639,7 @@ def test_retrievals_per_session_cap_drops_later_ones_and_warns_once(caplog):
 def test_to_create_call_request_includes_retrievals():
     from unittest.mock import MagicMock
 
-    from livekit.agents import AgentSession
+    from livekit_compat import AgentSession
 
     items = two_turn_history()
     state = SessionState(start_timestamp=T0, end_timestamp=T0 + 5)

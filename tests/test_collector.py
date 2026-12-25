@@ -2,7 +2,9 @@
 
 import time
 
-from tuner.collector import SessionState
+import pytest
+
+from tuner.collector import HAS_METRICS_EVENT, SessionState
 
 
 def test_initial_state():
@@ -68,6 +70,7 @@ def test_duration_ms_before_finalize():
     assert state.duration_ms == 0
 
 
+@pytest.mark.skipif(not HAS_METRICS_EVENT, reason="livekit-agents 1.x only")
 def test_record_metrics_aggregates():
     state = SessionState()
     # Create a minimal mock metrics object that UsageCollector accepts

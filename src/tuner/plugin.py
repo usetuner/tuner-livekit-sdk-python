@@ -8,7 +8,7 @@ import weakref
 from typing import TYPE_CHECKING, Any, Callable
 
 from .client import submit_call
-from .collector import DisconnectReason, SessionState
+from .collector import HAS_METRICS_EVENT, DisconnectReason, SessionState
 from .config import TunerConfig
 from ._kb_retrieval import (
     MAX_RETRIEVALS_PER_SESSION,
@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 
     from livekit.agents.llm import ChatMessage
 
+    from .collector import UsageSummary
     from .telephony import SipInfo
-    from livekit.agents.metrics import UsageSummary
     from tuner_langchain import CaptureConfig
 
 logger = logging.getLogger("tuner")
@@ -235,9 +235,11 @@ class TunerPlugin:
 
         state = self._state
 
-        @self._session.on("metrics_collected")
-        def _on_metrics(ev) -> None:
-            state.record_metrics(ev.metrics)
+        if HAS_METRICS_EVENT:
+
+            @self._session.on("metrics_collected")
+            def _on_metrics(ev) -> None:
+                state.record_metrics(ev.metrics)
 
         @self._session.on("close")
         def _on_close(ev) -> None:
@@ -438,6 +440,16 @@ class TunerPlugin:
             self._lg_accumulator = TunerAccumulator(capture=capture)
         return _lg_wrap_chain(chain, accumulator=self._lg_accumulator)
 
+    def _record_session_usage(self) -> None:
+        """Read the usage totals once, at the end: 2.0 has no session event for them."""
+        try:
+            self._state.record_metrics(self._session.usage)
+        except Exception:
+            logger.warning(
+                "Could not read session.usage; sending the call without usage",
+                exc_info=True,
+            )
+
     def _register_shutdown_hook(self) -> None:
         self._ctx.add_shutdown_callback(self._on_shutdown)
 
@@ -470,6 +482,8 @@ class TunerPlugin:
 
         # Snapshot conversation history at shutdown
         history_items = list(self._session.history.items)
+        if not HAS_METRICS_EVENT:
+            self._record_session_usage()
         self._backfill_sip_state_from_room()
 
         # Build Tuner payload

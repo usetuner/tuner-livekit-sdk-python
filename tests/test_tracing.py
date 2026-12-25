@@ -7,8 +7,14 @@ if we get them wrong.
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+from livekit.agents import telemetry
+
 from tuner.config import TunerConfig
 from tuner.tracing import CALL_ID_ATTRIBUTE, setup_call_tracing
+
+LIVEKIT_2 = not hasattr(telemetry, "set_tracer_provider")
+livekit_1_only = pytest.mark.skipif(LIVEKIT_2, reason="no trace forwarding on 2.0 yet")
 
 
 def _config(**overrides) -> TunerConfig:
@@ -28,6 +34,7 @@ def test_returns_false_when_otel_is_not_installed():
         assert setup_call_tracing(config=_config(), call_id="call-1") is False
 
 
+@livekit_1_only
 def test_attaches_to_an_existing_provider_without_replacing_it():
     """A customer who already exports traces must keep doing so.
 
@@ -57,6 +64,7 @@ def test_attaches_to_an_existing_provider_without_replacing_it():
     set_provider.assert_not_called()
 
 
+@livekit_1_only
 def test_creates_and_registers_a_provider_when_none_exists():
     """With nothing configured, the default is a no-op proxy, so we must supply one."""
     with (
@@ -68,6 +76,7 @@ def test_creates_and_registers_a_provider_when_none_exists():
     set_provider.assert_called_once()
 
 
+@livekit_1_only
 def test_the_call_id_is_stamped_on_every_span():
     """Tuner needs it on only one span, but stamping all of them removes the ordering
     dependency entirely — no reliance on which span happens to be exported first."""
@@ -93,6 +102,7 @@ def test_the_call_id_is_stamped_on_every_span():
         assert span.attributes[CALL_ID_ATTRIBUTE] == "call-abc-123"
 
 
+@livekit_1_only
 def test_the_endpoint_and_auth_header_are_built_from_config():
     with patch("tuner.tracing._import_otel") as import_otel:
         exporter_cls = MagicMock()
@@ -110,6 +120,17 @@ def test_the_endpoint_and_auth_header_are_built_from_config():
     # Trailing slash on base_url must not produce a double slash.
     assert kwargs["endpoint"] == "https://staging.usetuner.ai/api/v1/traces"
     assert kwargs["headers"] == {"authorization": "Bearer tr_api_test"}
+
+
+@pytest.mark.skipif(not LIVEKIT_2, reason="livekit-agents 2.0 only")
+def test_on_livekit_2_it_says_so_and_leaves_the_exporter_alone(caplog):
+    with patch("tuner.tracing._import_otel") as import_otel:
+        exporter_cls = MagicMock()
+        import_otel.return_value = (exporter_cls, MagicMock, MagicMock(), MagicMock())
+        assert setup_call_tracing(config=_config(), call_id="call-1") is False
+
+    exporter_cls.assert_not_called()
+    assert "does not work on livekit-agents 2.0 yet" in caplog.text
 
 
 def test_a_failure_is_swallowed_rather_than_breaking_the_call():

@@ -33,3 +33,7 @@ jobs:
       - name: Run tests on minimum livekit-agents (1.4.0)
         if: matrix.python-version == '3.12'
         run: uv run --with 'livekit-agents==1.4.0' --isolated pytest -q
+
+      - name: Run tests on the livekit-agents 2.0 beta
+        if: matrix.python-version == '3.12'
+        run: uv run --with 'livekit-agents==2.0.0b3' --isolated pytest -q

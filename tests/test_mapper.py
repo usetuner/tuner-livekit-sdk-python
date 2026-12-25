@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from uuid import uuid4
-from livekit.agents import AgentSession
+from livekit_compat import AgentSession
 from livekit.agents.llm.chat_context import (
     ChatMessage,
     FunctionCall,
@@ -379,7 +379,7 @@ def make_mock_session(
     """Return a MagicMock typed as AgentSession for use in tests."""
     from unittest.mock import MagicMock
 
-    from livekit.agents import AgentSession
+    from livekit_compat import AgentSession
 
     mock = MagicMock(spec=AgentSession)
     mock.stt = MockComponent(stt_model) if stt_model else None

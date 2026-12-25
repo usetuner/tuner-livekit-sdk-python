@@ -97,6 +97,17 @@ def setup_call_tracing(*, config: "TunerConfig", call_id: str) -> bool:
         )
         return False
 
+    try:
+        from livekit.agents.telemetry import set_tracer_provider
+    except ImportError:
+        # 2.0 exports its spans itself, to one destination for the whole process
+        # (telemetry.configure). Setting it here would replace the customer's own.
+        logger.warning(
+            "Trace forwarding to Tuner does not work on livekit-agents 2.0 yet. "
+            "The call itself is still sent."
+        )
+        return False
+
     otlp_span_exporter, tracer_provider_cls, batch_span_processor, get_tracer_provider = otel
 
     try:
@@ -119,8 +130,6 @@ def setup_call_tracing(*, config: "TunerConfig", call_id: str) -> bool:
         provider.add_span_processor(_build_call_id_processor(call_id))
 
         if owns_provider:
-            from livekit.agents.telemetry import set_tracer_provider
-
             set_tracer_provider(provider)
 
         logger.debug(

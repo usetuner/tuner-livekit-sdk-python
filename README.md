@@ -32,6 +32,7 @@ Drop it into your `entrypoint` and every session — transcript, tool calls, tim
 - [LangGraph / LangChain observability](#langgraph--langchain-observability)
 - [Simulation correlation (SIP)](#simulation-correlation-sip)
 - [A carrier in front of LiveKit](#a-carrier-in-front-of-livekit)
+- [livekit-agents 2.0](#livekit-agents-20)
 - [Privacy & data handling](#privacy--data-handling)
 - [Requirements](#requirements)
 - [Support](#support)
@@ -457,6 +458,26 @@ class AcmeProvider:
 
 register_provider(AcmeProvider())
 ```
+
+## livekit-agents 2.0
+
+The plugin also works on livekit-agents 2.0 (tested with 2.0.0b3). What is different there:
+
+- `AgentSession` is called `VoiceSession`. Pass it to `TunerPlugin` the same way.
+- Usage comes from `session.usage`. Your `cost_calculator` gets the same fields as on 1.x.
+- `on_user_turn_completed` belongs to the session, so that is where you record KB retrievals:
+
+  ```python
+  plugin = TunerPlugin(session, ctx)
+
+  @session.on_user_turn_completed
+  async def add_kb(run_ctx, turn_ctx, new_message):
+      chunks = await my_vector_store.search(new_message.text_content)  # your retriever
+      turn_ctx.add_message(role="assistant", content="Context:\n" + "\n".join(chunks))
+      plugin.record_kb_retrieval(new_message, chunks)
+  ```
+
+- The [trace view](#trace-view-opentelemetry) stays empty for now. 2.0 sends traces to one destination per process, and the plugin does not replace yours.
 
 ## Privacy & data handling
 

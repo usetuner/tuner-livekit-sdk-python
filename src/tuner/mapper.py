@@ -6,8 +6,6 @@ import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from livekit.agents import AgentSession
-
 from ._kb_retrieval import (
     PREEMPTIVE_MATCH_WINDOW_S,
     insert_kb_retrievals,
@@ -15,6 +13,8 @@ from ._kb_retrieval import (
 )
 
 if TYPE_CHECKING:
+    from livekit.agents import AgentSession
+
     from .collector import SessionState
     from .config import TunerConfig
     from ._kb_retrieval import KbRetrieval
